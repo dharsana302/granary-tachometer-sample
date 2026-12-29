@@ -851,6 +851,16 @@
           }
         }
         if (ch.synced) chutesSynced++;
+        ch.wheelAngle = (ch.wheelAngle || 0) + dt * ((ch.rpm / 1200) * (ch.speedMult ?? 1));
+      }
+      // Mechanical shaft torque coupling between adjacent flywheels
+      for (let i = 0; i < level.chutes.length - 1; i++) {
+        const a = level.chutes[i];
+        const b = level.chutes[i + 1];
+        const diff = a.rpm - b.rpm;
+        const transfer = diff * dt * 0.25;
+        if (!a.synced) a.rpm = Math.max(1400, a.rpm - transfer);
+        if (!b.synced) b.rpm = Math.max(1400, b.rpm + transfer);
       }
     }
 
@@ -1489,6 +1499,92 @@
 
     for (const sp of level.spikes) drawSpikes(sp);
     for (const saw of level.saws) drawSaw(saw);
+
+    // Coupled flywheels connected by visible mechanical drive shafts
+    if (level.chutes && level.chutes.length > 0) {
+      // Draw connecting shafts first (behind flywheels)
+      for (let i = 0; i < level.chutes.length - 1; i++) {
+        const a = level.chutes[i];
+        const b = level.chutes[i + 1];
+        const ax = a.x;
+        const ay = a.bottomY - 38;
+        const bx = b.x;
+        const by = b.bottomY - 38;
+        const active = a.synced || b.synced;
+
+        ctx.save();
+        // Outer dark steel shaft casing
+        ctx.strokeStyle = "#181d25";
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+
+        // Inner steel drive rod
+        ctx.strokeStyle = active ? "#2de2e6" : "#6c7a8d";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+
+        // Specular animated torque bands sliding along the shaft
+        ctx.strokeStyle = active ? "#9cf8fa" : "#e5b960";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 14]);
+        ctx.lineDashOffset = -worldTime * (active ? 90 : 35);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Midpoint brass coupler flange
+        const mx = (ax + bx) / 2;
+        const my = (ay + by) / 2;
+        pxRect(mx - 6, my - 9, 12, 18, "#14181f");
+        pxRect(mx - 4, my - 7, 8, 14, "#e5b960");
+        ctx.restore();
+      }
+
+      // Draw spoked rotating flywheel centered on each chute tachometer
+      for (const ch of level.chutes) {
+        const fx = ch.x;
+        const fy = ch.bottomY - 38;
+        const fr = 40;
+        const angle = ch.wheelAngle || 0;
+
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(angle);
+
+        // Heavy outer rim
+        ctx.strokeStyle = "#14181f";
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.arc(0, 0, fr, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = ch.synced ? "#2de2e6" : "#7c6b4f";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, fr, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 6 industrial spokes
+        ctx.strokeStyle = ch.synced ? "#8ef7f9" : "#e5b960";
+        ctx.lineWidth = 4;
+        for (let s = 0; s < 6; s++) {
+          const sa = (s * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(sa) * (fr - 3), Math.sin(sa) * (fr - 3));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
 
     // Silo-chute tachometer mechanisms (main gameplay mechanic)
     if (level.chutes) {
