@@ -1,0 +1,1104 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlaySubtitle = document.getElementById("overlay-subtitle");
+  const btnStart = document.getElementById("btn-start");
+  const btnMute = document.getElementById("btn-mute");
+  const btnRestart = document.getElementById("btn-restart");
+  const hudStage = document.getElementById("hud-stage");
+  const hudCells = document.getElementById("hud-cells");
+  const hudTime = document.getElementById("hud-time");
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // --- Audio (Web Audio API synth) ---
+  let audioCtx = null;
+  let muted = false;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, endFreq, dur, type = "triangle", vol = 0.08) {
+    if (muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+    }
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + dur);
+  }
+
+  const sfx = {
+    jump: () => playTone(260, 520, 0.11, "triangle", 0.08),
+    wallJump: () => playTone(320, 660, 0.12, "triangle", 0.08),
+    dash: () => playTone(520, 140, 0.16, "sawtooth", 0.07),
+    pickup: () => {
+      playTone(660, 880, 0.09, "sine", 0.09);
+      setTimeout(() => playTone(990, 1320, 0.11, "sine", 0.06), 45);
+    },
+    spring: () => playTone(220, 880, 0.2, "sawtooth", 0.07),
+    hurt: () => playTone(190, 65, 0.26, "sawtooth", 0.11),
+    checkpoint: () => {
+      playTone(523, 523, 0.1, "triangle", 0.07);
+      setTimeout(() => playTone(659, 659, 0.12, "triangle", 0.07), 70);
+    },
+    clear: () => {
+      [523, 659, 784, 1046].forEach((f, i) =>
+        setTimeout(() => playTone(f, f, 0.16, "triangle", 0.08), i * 80)
+      );
+    },
+  };
+
+  // --- Levels ---
+  // Coordinates are in world pixels (camera scrolls horizontally & slightly vertically)
+  const LEVELS = [
+    {
+      name: "INTAKE MANIFOLD",
+      width: 2450,
+      height: 680,
+      spawn: { x: 80, y: 470 },
+      goal: { x: 2300, y: 220, w: 54, h: 96 },
+      platforms: [
+        { x: 0, y: 540, w: 460, h: 140 },
+        { x: 540, y: 490, w: 220, h: 36 },
+        { x: 830, y: 430, w: 210, h: 36 },
+        { x: 1110, y: 490, w: 240, h: 190 },
+        { x: 1410, y: 400, w: 180, h: 34 },
+        // Wall-jump shaft
+        { x: 1650, y: 250, w: 38, h: 290 },
+        { x: 1810, y: 170, w: 38, h: 330 },
+        { x: 1650, y: 540, w: 260, h: 140 },
+        // Upper run to goal
+        { x: 1930, y: 316, w: 220, h: 36 },
+        { x: 2220, y: 316, w: 230, h: 364 },
+      ],
+      moving: [
+        { x: 1090, y: 310, w: 110, h: 24, axis: "x", range: 110, speed: 1.5, phase: 0 },
+      ],
+      springs: [
+        { x: 1290, y: 474, w: 46, h: 16, power: -760 },
+      ],
+      spikes: [
+        { x: 1150, y: 474, w: 64, h: 16 },
+        { x: 2010, y: 300, w: 60, h: 16 },
+      ],
+      saws: [
+        { x: 935, y: 350, r: 22, axis: "y", range: 60, speed: 2.0, phase: 0 },
+      ],
+      checkpoints: [
+        { x: 1125, y: 440, active: false },
+      ],
+      cells: [
+        { x: 320, y: 490 },
+        { x: 640, y: 440 },
+        { x: 935, y: 380 },
+        { x: 1210, y: 260 },
+        { x: 1495, y: 350 },
+        { x: 1748, y: 390 },
+        { x: 1748, y: 270 },
+        { x: 2040, y: 230 },
+      ],
+    },
+    {
+      name: "CAMSHAFT FOUNDRY",
+      width: 2800,
+      height: 700,
+      spawn: { x: 80, y: 500 },
+      goal: { x: 2650, y: 210, w: 54, h: 96 },
+      platforms: [
+        { x: 0, y: 560, w: 320, h: 140 },
+        { x: 400, y: 520, w: 170, h: 32 },
+        { x: 640, y: 450, w: 140, h: 32 },
+        { x: 860, y: 540, w: 280, h: 160 },
+        // Piston alley
+        { x: 1220, y: 490, w: 180, h: 32 },
+        { x: 1500, y: 430, w: 160, h: 32 },
+        { x: 1740, y: 540, w: 220, h: 160 },
+        // Twin towers
+        { x: 2030, y: 290, w: 40, h: 320 },
+        { x: 2210, y: 220, w: 40, h: 330 },
+        { x: 2340, y: 350, w: 180, h: 32 },
+        { x: 2580, y: 306, w: 220, h: 394 },
+      ],
+      moving: [
+        { x: 640, y: 300, w: 120, h: 24, axis: "x", range: 130, speed: 1.9, phase: 0.4 },
+        { x: 1450, y: 290, w: 110, h: 24, axis: "y", range: 90, speed: 1.7, phase: 1.2 },
+      ],
+      springs: [
+        { x: 960, y: 524, w: 48, h: 16, power: -790 },
+        { x: 1820, y: 524, w: 48, h: 16, power: -820 },
+      ],
+      spikes: [
+        { x: 450, y: 504, w: 48, h: 16 },
+        { x: 1030, y: 524, w: 64, h: 16 },
+        { x: 1270, y: 474, w: 56, h: 16 },
+        { x: 2400, y: 334, w: 64, h: 16 },
+      ],
+      saws: [
+        { x: 720, y: 390, r: 22, axis: "y", range: 85, speed: 2.3, phase: 0 },
+        { x: 1580, y: 360, r: 24, axis: "x", range: 85, speed: 2.1, phase: 0.8 },
+        { x: 2140, y: 370, r: 22, axis: "y", range: 100, speed: 2.4, phase: 1.5 },
+      ],
+      checkpoints: [
+        { x: 890, y: 490, active: false },
+        { x: 1765, y: 490, active: false },
+      ],
+      cells: [
+        { x: 260, y: 500 },
+        { x: 485, y: 430 },
+        { x: 710, y: 395 },
+        { x: 700, y: 245 },
+        { x: 1310, y: 410 },
+        { x: 1580, y: 375 },
+        { x: 1844, y: 340 },
+        { x: 2140, y: 440 },
+        { x: 2140, y: 260 },
+        { x: 2430, y: 260 },
+      ],
+    },
+    {
+      name: "REDLINE TURBINE",
+      width: 3000,
+      height: 700,
+      spawn: { x: 80, y: 490 },
+      goal: { x: 2840, y: 180, w: 54, h: 96 },
+      platforms: [
+        { x: 0, y: 550, w: 280, h: 150 },
+        { x: 370, y: 490, w: 130, h: 28 },
+        { x: 580, y: 430, w: 130, h: 28 },
+        { x: 790, y: 370, w: 130, h: 28 },
+        { x: 1000, y: 520, w: 250, h: 180 },
+        // Mid sprint
+        { x: 1330, y: 450, w: 140, h: 28 },
+        { x: 1560, y: 390, w: 140, h: 28 },
+        { x: 1790, y: 450, w: 160, h: 28 },
+        { x: 2040, y: 520, w: 220, h: 180 },
+        // Final ascent
+        { x: 2330, y: 270, w: 38, h: 290 },
+        { x: 2500, y: 200, w: 38, h: 320 },
+        { x: 2620, y: 330, w: 110, h: 28 },
+        { x: 2770, y: 276, w: 230, h: 424 },
+      ],
+      moving: [
+        { x: 1060, y: 300, w: 120, h: 22, axis: "x", range: 110, speed: 2.2, phase: 0 },
+        { x: 1920, y: 310, w: 100, h: 22, axis: "y", range: 95, speed: 2.0, phase: 0.9 },
+      ],
+      springs: [
+        { x: 1160, y: 504, w: 48, h: 16, power: -830 },
+        { x: 2150, y: 504, w: 48, h: 16, power: -840 },
+      ],
+      spikes: [
+        { x: 410, y: 474, w: 42, h: 16 },
+        { x: 830, y: 354, w: 42, h: 16 },
+        { x: 1070, y: 504, w: 64, h: 16 },
+        { x: 1600, y: 374, w: 52, h: 16 },
+        { x: 2080, y: 504, w: 52, h: 16 },
+      ],
+      saws: [
+        { x: 645, y: 360, r: 22, axis: "y", range: 70, speed: 2.5, phase: 0.2 },
+        { x: 1400, y: 380, r: 24, axis: "x", range: 95, speed: 2.4, phase: 1.0 },
+        { x: 1870, y: 370, r: 22, axis: "y", range: 85, speed: 2.6, phase: 0.5 },
+        { x: 2435, y: 360, r: 22, axis: "y", range: 110, speed: 2.7, phase: 1.4 },
+      ],
+      checkpoints: [
+        { x: 1020, y: 470, active: false },
+        { x: 2060, y: 470, active: false },
+      ],
+      cells: [
+        { x: 220, y: 495 },
+        { x: 435, y: 415 },
+        { x: 645, y: 370 },
+        { x: 855, y: 290 },
+        { x: 1120, y: 250 },
+        { x: 1400, y: 390 },
+        { x: 1630, y: 315 },
+        { x: 1870, y: 385 },
+        { x: 2174, y: 340 },
+        { x: 2435, y: 420 },
+        { x: 2435, y: 240 },
+        { x: 2675, y: 270 },
+      ],
+    },
+  ];
+
+  // --- Game State ---
+  let mode = "title"; // title | playing | cleared | victory
+  let stageIndex = 0;
+  let level = null;
+  let spawnPoint = { x: 80, y: 470 };
+  let totalTime = 0;
+  let stageTime = 0;
+  let worldTime = 0;
+  let shake = 0;
+  let collected = 0;
+  let rpm = 1200; // 0 .. 9000
+  let rpmTarget = 1200;
+
+  const cam = { x: 0, y: 0 };
+  const particles = [];
+
+  const player = {
+    x: 80,
+    y: 470,
+    w: 28,
+    h: 38,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    grounded: false,
+    wallDir: 0, // -1 left wall, 1 right wall
+    coyote: 0,
+    jumpBuffer: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+    invuln: 0,
+    runCycle: 0,
+    deadTimer: 0,
+  };
+
+  // --- Input ---
+  const keys = new Set();
+  const jumpKeys = new Set(["Space", "ArrowUp", "KeyW"]);
+  const dashKeys = new Set(["ShiftLeft", "ShiftRight", "KeyX", "KeyK"]);
+
+  window.addEventListener("keydown", (e) => {
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+      e.preventDefault();
+    }
+    ensureAudio();
+
+    if (!keys.has(e.code)) {
+      if (jumpKeys.has(e.code)) player.jumpBuffer = 0.13;
+      if (dashKeys.has(e.code) && mode === "playing") tryDash();
+      if (e.code === "KeyR" && mode === "playing") restartStage();
+      if (e.code === "KeyM") toggleMute();
+      if (e.code === "Enter" && mode !== "playing") startOrContinue();
+    }
+    keys.add(e.code);
+  });
+
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+
+  document.querySelectorAll(".touch-btn").forEach((btn) => {
+    const code = btn.dataset.key;
+    btn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      ensureAudio();
+      keys.add(code);
+      if (jumpKeys.has(code)) player.jumpBuffer = 0.13;
+      if (dashKeys.has(code) && mode === "playing") tryDash();
+    });
+    btn.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      keys.delete(code);
+    });
+  });
+
+  btnStart.addEventListener("click", () => {
+    ensureAudio();
+    startOrContinue();
+  });
+  btnMute.addEventListener("click", toggleMute);
+  btnRestart.addEventListener("click", () => {
+    ensureAudio();
+    if (mode === "playing") restartStage();
+  });
+
+  function toggleMute() {
+    muted = !muted;
+    btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+  }
+
+  function cloneLevel(idx) {
+    const src = LEVELS[idx];
+    return {
+      ...src,
+      spawn: { ...src.spawn },
+      goal: { ...src.goal },
+      platforms: src.platforms.map((p) => ({ ...p })),
+      moving: src.moving.map((m) => ({
+        ...m,
+        baseX: m.x,
+        baseY: m.y,
+        dx: 0,
+        dy: 0,
+      })),
+      springs: src.springs.map((s) => ({ ...s, bounce: 0 })),
+      spikes: src.spikes.map((s) => ({ ...s })),
+      saws: src.saws.map((s) => ({ ...s, baseX: s.x, baseY: s.y, angle: 0 })),
+      checkpoints: src.checkpoints.map((c) => ({ ...c, active: false })),
+      cells: src.cells.map((c) => ({ ...c, taken: false })),
+    };
+  }
+
+  function loadStage(idx) {
+    stageIndex = idx;
+    level = cloneLevel(idx);
+    spawnPoint = { ...level.spawn };
+    collected = 0;
+    stageTime = 0;
+    particles.length = 0;
+    respawnPlayer();
+    updateHud();
+  }
+
+  function restartStage() {
+    loadStage(stageIndex);
+  }
+
+  function respawnPlayer() {
+    player.x = spawnPoint.x;
+    player.y = spawnPoint.y;
+    player.vx = 0;
+    player.vy = 0;
+    player.facing = 1;
+    player.grounded = false;
+    player.wallDir = 0;
+    player.coyote = 0;
+    player.jumpBuffer = 0;
+    player.dashTimer = 0;
+    player.dashCooldown = 0;
+    player.invuln = 0.5;
+    player.deadTimer = 0;
+    rpmTarget = 1600;
+  }
+
+  function showOverlay(title, subtitle, buttonText) {
+    overlayTitle.textContent = title;
+    overlaySubtitle.textContent = subtitle;
+    btnStart.textContent = buttonText;
+    overlay.classList.add("visible");
+  }
+
+  function hideOverlay() {
+    overlay.classList.remove("visible");
+  }
+
+  function startOrContinue() {
+    if (mode === "title" || mode === "victory") {
+      totalTime = 0;
+      loadStage(0);
+      mode = "playing";
+      hideOverlay();
+    } else if (mode === "cleared") {
+      loadStage(stageIndex + 1);
+      mode = "playing";
+      hideOverlay();
+    }
+  }
+
+  function updateHud() {
+    hudStage.textContent = `${stageIndex + 1}/${LEVELS.length}`;
+    hudCells.textContent = `${collected}/${level ? level.cells.length : 0}`;
+    hudTime.textContent = (mode === "playing" ? stageTime : totalTime).toFixed(1).padStart(4, "0");
+  }
+
+  function spawnParticles(x, y, count, color, speed = 180, life = 0.45, size = 3.5) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.25 + Math.random() * 0.75) * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 30,
+        color,
+        life,
+        maxLife: life,
+        size: size * (0.6 + Math.random() * 0.8),
+      });
+    }
+  }
+
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function circleRectOverlap(cx, cy, r, rect) {
+    const nx = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const ny = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - nx;
+    const dy = cy - ny;
+    return dx * dx + dy * dy < r * r;
+  }
+
+  function tryDash() {
+    if (player.dashCooldown > 0 || player.dashTimer > 0) return;
+    player.dashTimer = 0.16;
+    player.dashCooldown = 0.65;
+    player.vx = player.facing * 720;
+    player.vy = -40;
+    rpmTarget = Math.min(9000, rpmTarget + 2400);
+    shake = 7;
+    sfx.dash();
+    spawnParticles(
+      player.x + player.w / 2,
+      player.y + player.h / 2,
+      14,
+      "#2de2e6",
+      240,
+      0.35,
+      4
+    );
+  }
+
+  function hurtPlayer() {
+    if (player.invuln > 0) return;
+    shake = 10;
+    sfx.hurt();
+    spawnParticles(
+      player.x + player.w / 2,
+      player.y + player.h / 2,
+      20,
+      "#ff3864",
+      260,
+      0.55,
+      4.5
+    );
+    respawnPlayer();
+  }
+
+  // --- Update ---
+  function update(dt) {
+    worldTime += dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 28);
+
+    // Update particles even on overlay
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.vy += 480 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    if (mode !== "playing" || !level) return;
+
+    stageTime += dt;
+    totalTime += dt;
+
+    // Update moving platforms
+    for (const m of level.moving) {
+      const prevX = m.x;
+      const prevY = m.y;
+      const offset = Math.sin(worldTime * m.speed + m.phase) * m.range;
+      if (m.axis === "x") m.x = m.baseX + offset;
+      else m.y = m.baseY + offset;
+      m.dx = m.x - prevX;
+      m.dy = m.y - prevY;
+    }
+
+    // Update saws
+    for (const s of level.saws) {
+      const offset = Math.sin(worldTime * s.speed + s.phase) * s.range;
+      if (s.axis === "x") s.x = s.baseX + offset;
+      else s.y = s.baseY + offset;
+      s.angle += dt * 7.5;
+    }
+
+    // Update springs
+    for (const sp of level.springs) {
+      if (sp.bounce > 0) sp.bounce = Math.max(0, sp.bounce - dt * 4);
+    }
+
+    const allSolids = [...level.platforms, ...level.moving];
+
+    // Timers
+    if (player.coyote > 0) player.coyote -= dt;
+    if (player.jumpBuffer > 0) player.jumpBuffer -= dt;
+    if (player.dashCooldown > 0) player.dashCooldown -= dt;
+    if (player.invuln > 0) player.invuln -= dt;
+
+    const moveLeft = keys.has("ArrowLeft") || keys.has("KeyA");
+    const moveRight = keys.has("ArrowRight") || keys.has("KeyD");
+    const jumpHeld = keys.has("Space") || keys.has("ArrowUp") || keys.has("KeyW");
+    const inputX = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+
+    if (inputX !== 0 && player.dashTimer <= 0) {
+      player.facing = inputX;
+    }
+
+    // Horizontal velocity
+    const maxSpeed = 335;
+    const accel = player.grounded ? 2600 : 1800;
+    const friction = player.grounded ? 2200 : 500;
+
+    if (player.dashTimer > 0) {
+      player.dashTimer -= dt;
+      if (Math.random() < 0.7) {
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, 1, "#2de2e6", 70, 0.22, 3);
+      }
+    } else {
+      if (inputX !== 0) {
+        player.vx += inputX * accel * dt;
+        player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+      } else {
+        if (Math.abs(player.vx) <= friction * dt) player.vx = 0;
+        else player.vx -= Math.sign(player.vx) * friction * dt;
+      }
+    }
+
+    // Gravity & wall-slide
+    const gravity = 1650;
+    if (player.dashTimer <= 0) {
+      player.vy += gravity * dt;
+      if (player.wallDir !== 0 && !player.grounded && player.vy > 155) {
+        player.vy = 155;
+        if (Math.random() < 0.25) {
+          spawnParticles(
+            player.wallDir > 0 ? player.x + player.w : player.x,
+            player.y + player.h * 0.6,
+            1,
+            "#e5b960",
+            55,
+            0.25,
+            2.5
+          );
+        }
+      }
+      if (player.vy > 900) player.vy = 900;
+    }
+
+    // Jump / Wall-jump
+    if (player.jumpBuffer > 0) {
+      if (player.coyote > 0) {
+        player.vy = -610;
+        player.grounded = false;
+        player.coyote = 0;
+        player.jumpBuffer = 0;
+        sfx.jump();
+        spawnParticles(player.x + player.w / 2, player.y + player.h, 6, "#e5b960", 110, 0.28, 3);
+      } else if (player.wallDir !== 0) {
+        player.vy = -590;
+        player.vx = -player.wallDir * 390;
+        player.facing = -player.wallDir;
+        player.wallDir = 0;
+        player.jumpBuffer = 0;
+        sfx.wallJump();
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, 8, "#2de2e6", 140, 0.3, 3);
+      }
+    }
+
+    // Variable jump height
+    if (!jumpHeld && player.vy < -230 && player.dashTimer <= 0) {
+      player.vy *= 0.86;
+    }
+
+    // Move X & resolve
+    player.x += player.vx * dt;
+    player.wallDir = 0;
+    if (player.x < 0) {
+      player.x = 0;
+      player.vx = 0;
+    }
+    if (player.x + player.w > level.width) {
+      player.x = level.width - player.w;
+      player.vx = 0;
+    }
+    for (const s of allSolids) {
+      if (rectsOverlap(player, s)) {
+        if (player.vx > 0) {
+          player.x = s.x - player.w;
+          player.vx = 0;
+          player.wallDir = 1;
+        } else if (player.vx < 0) {
+          player.x = s.x + s.w;
+          player.vx = 0;
+          player.wallDir = -1;
+        }
+      }
+    }
+
+    // Move Y & resolve
+    player.y += player.vy * dt;
+    const wasGrounded = player.grounded;
+    player.grounded = false;
+    let standingOn = null;
+    for (const s of allSolids) {
+      if (rectsOverlap(player, s)) {
+        if (player.vy > 0) {
+          player.y = s.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+          standingOn = s;
+        } else if (player.vy < 0) {
+          player.y = s.y + s.h;
+          player.vy = 0;
+        }
+      }
+    }
+
+    if (standingOn && standingOn.dx !== undefined) {
+      player.x += standingOn.dx;
+      player.y += standingOn.dy;
+    }
+
+    if (player.grounded) {
+      player.coyote = 0.11;
+      if (!wasGrounded) {
+        spawnParticles(player.x + player.w / 2, player.y + player.h, 5, "#9ab0cc", 85, 0.25, 2.5);
+      }
+    }
+
+    // Springs
+    for (const sp of level.springs) {
+      if (rectsOverlap(player, sp) && player.vy >= -40) {
+        player.vy = sp.power;
+        player.grounded = false;
+        player.coyote = 0;
+        sp.bounce = 1;
+        shake = 5;
+        rpmTarget = Math.min(9000, rpmTarget + 1800);
+        sfx.spring();
+        spawnParticles(sp.x + sp.w / 2, sp.y, 12, "#e5b960", 220, 0.4, 3.5);
+      }
+    }
+
+    // Checkpoints
+    for (const cp of level.checkpoints) {
+      if (!cp.active && rectsOverlap(player, { x: cp.x - 16, y: cp.y, w: 32, h: 50 })) {
+        cp.active = true;
+        spawnPoint = { x: cp.x - player.w / 2, y: cp.y + 8 };
+        sfx.checkpoint();
+        spawnParticles(cp.x, cp.y + 18, 12, "#2de2e6", 160, 0.45, 3.5);
+      }
+    }
+
+    // Cells
+    for (const c of level.cells) {
+      if (!c.taken) {
+        const dx = player.x + player.w / 2 - c.x;
+        const dy = player.y + player.h / 2 - c.y;
+        if (dx * dx + dy * dy < 28 * 28) {
+          c.taken = true;
+          collected++;
+          rpmTarget = Math.min(9000, rpmTarget + 1200);
+          sfx.pickup();
+          spawnParticles(c.x, c.y, 10, "#e5b960", 160, 0.4, 3.5);
+        }
+      }
+    }
+
+    // Hazards
+    for (const sp of level.spikes) {
+      if (rectsOverlap(player, sp)) hurtPlayer();
+    }
+    for (const saw of level.saws) {
+      if (circleRectOverlap(saw.x, saw.y, saw.r * 0.85, player)) hurtPlayer();
+    }
+    if (player.y > level.height + 60) {
+      hurtPlayer();
+    }
+
+    // Goal
+    if (rectsOverlap(player, level.goal)) {
+      sfx.clear();
+      spawnParticles(
+        level.goal.x + level.goal.w / 2,
+        level.goal.y + level.goal.h / 2,
+        30,
+        "#2de2e6",
+        300,
+        0.75,
+        5
+      );
+      if (stageIndex + 1 < LEVELS.length) {
+        mode = "cleared";
+        showOverlay(
+          `STAGE ${stageIndex + 1} CLEARED`,
+          `${level.name} complete — ${collected}/${level.cells.length} RPM cells in ${stageTime.toFixed(1)}s.`,
+          "NEXT STAGE"
+        );
+      } else {
+        mode = "victory";
+        showOverlay(
+          "REDLINE CONQUERED",
+          `You beat Granary Tachometer in ${totalTime.toFixed(1)}s!`,
+          "PLAY AGAIN"
+        );
+      }
+    }
+
+    // RPM meter tracks speed + dash + pickups
+    const speedRatio = Math.min(1, Math.hypot(player.vx, player.vy * 0.45) / 520);
+    const baseRpm = 1200 + speedRatio * 5200;
+    rpmTarget = Math.max(baseRpm, rpmTarget - dt * 1500);
+    rpm += (rpmTarget - rpm) * Math.min(1, dt * 8);
+
+    if (Math.abs(player.vx) > 20 && player.grounded) {
+      player.runCycle += dt * (Math.abs(player.vx) / 28);
+    }
+
+    // Camera follow
+    const targetCamX = Math.max(0, Math.min(level.width - W, player.x + player.w / 2 - W * 0.38));
+    const targetCamY = Math.max(0, Math.min(level.height - H, player.y + player.h / 2 - H * 0.56));
+    cam.x += (targetCamX - cam.x) * Math.min(1, dt * 7);
+    cam.y += (targetCamY - cam.y) * Math.min(1, dt * 6);
+
+    updateHud();
+  }
+
+  // --- Rendering ---
+  function drawGear(cx, cy, r, teeth, angle, color, holeRatio = 0.42) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    const outer = r + 10;
+    const inner = r - 4;
+    for (let i = 0; i < teeth * 2; i++) {
+      const a = (i * Math.PI) / teeth;
+      const rad = i % 2 === 0 ? outer : inner;
+      const x = Math.cos(a) * rad;
+      const y = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * holeRatio, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBackground() {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#0b121c");
+    grad.addColorStop(0.55, "#111b29");
+    grad.addColorStop(1, "#0a0f16");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle grid
+    ctx.strokeStyle = "rgba(45, 226, 230, 0.045)";
+    ctx.lineWidth = 1;
+    const gx = -(cam.x * 0.3) % 48;
+    const gy = -(cam.y * 0.3) % 48;
+    ctx.beginPath();
+    for (let x = gx; x < W; x += 48) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+    }
+    for (let y = gy; y < H; y += 48) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+
+    // Parallax gears
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    drawGear(220 - (cam.x * 0.1) % 600, 170, 95, 14, worldTime * 0.25, "#e5b960");
+    drawGear(780 - (cam.x * 0.14) % 700, 420, 130, 18, -worldTime * 0.18, "#2de2e6");
+    drawGear(1140 - (cam.x * 0.08) % 900, 210, 72, 10, worldTime * 0.35, "#94a9c9");
+    ctx.restore();
+  }
+
+  function drawPlatform(p, isMoving = false) {
+    ctx.fillStyle = isMoving ? "#24364d" : "#1b2738";
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+
+    // Top brass/cyan rim
+    ctx.fillStyle = isMoving ? "#2de2e6" : "#e5b960";
+    ctx.fillRect(p.x, p.y, p.w, 5);
+
+    // Border & rivets
+    ctx.strokeStyle = isMoving ? "rgba(45,226,230,0.45)" : "rgba(229,185,96,0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
+
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    for (let rx = p.x + 14; rx < p.x + p.w - 8; rx += 36) {
+      ctx.beginPath();
+      ctx.arc(rx, p.y + 14, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawSpikes(sp) {
+    const count = Math.max(1, Math.floor(sp.w / 16));
+    const sw = sp.w / count;
+    ctx.fillStyle = "#ff3864";
+    for (let i = 0; i < count; i++) {
+      ctx.beginPath();
+      ctx.moveTo(sp.x + i * sw, sp.y + sp.h);
+      ctx.lineTo(sp.x + i * sw + sw / 2, sp.y);
+      ctx.lineTo(sp.x + (i + 1) * sw, sp.y + sp.h);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawSaw(saw) {
+    ctx.save();
+    ctx.translate(saw.x, saw.y);
+    ctx.rotate(saw.angle);
+    ctx.fillStyle = "#ff3864";
+    const teeth = 10;
+    ctx.beginPath();
+    for (let i = 0; i < teeth * 2; i++) {
+      const a = (i * Math.PI) / teeth;
+      const rad = i % 2 === 0 ? saw.r : saw.r * 0.65;
+      const x = Math.cos(a) * rad;
+      const y = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#182230";
+    ctx.beginPath();
+    ctx.arc(0, 0, saw.r * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#e5b960";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGoal(g) {
+    const pulse = 0.5 + 0.5 * Math.sin(worldTime * 5);
+    ctx.save();
+    // Glow
+    ctx.fillStyle = `rgba(45, 226, 230, ${0.14 + pulse * 0.14})`;
+    ctx.fillRect(g.x - 10, g.y - 10, g.w + 20, g.h + 20);
+
+    // Frame
+    ctx.fillStyle = "#132030";
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+    ctx.strokeStyle = "#e5b960";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(g.x, g.y, g.w, g.h);
+
+    // Energy core
+    const grad = ctx.createLinearGradient(g.x, g.y, g.x + g.w, g.y + g.h);
+    grad.addColorStop(0, "#2de2e6");
+    grad.addColorStop(0.5, "#e5b960");
+    grad.addColorStop(1, "#ff3864");
+    ctx.globalAlpha = 0.65 + pulse * 0.25;
+    ctx.fillStyle = grad;
+    ctx.fillRect(g.x + 8, g.y + 8, g.w - 16, g.h - 16);
+    ctx.restore();
+  }
+
+  function drawPlayer() {
+    ctx.save();
+    if (player.invuln > 0 && Math.floor(player.invuln * 16) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    const cx = player.x + player.w / 2;
+    const cy = player.y + player.h / 2;
+
+    // Legs
+    const legSwing = player.grounded && Math.abs(player.vx) > 20 ? Math.sin(player.runCycle) * 5 : 0;
+    ctx.fillStyle = "#121a26";
+    ctx.fillRect(cx - 8 + legSwing, player.y + player.h - 8, 6, 8);
+    ctx.fillRect(cx + 2 - legSwing, player.y + player.h - 8, 6, 8);
+
+    // Body (brass runner chassis)
+    ctx.fillStyle = player.dashTimer > 0 ? "#2de2e6" : "#e5b960";
+    ctx.beginPath();
+    ctx.roundRect(player.x, player.y, player.w, player.h - 6, 7);
+    ctx.fill();
+
+    // Visor
+    ctx.fillStyle = "#0e1722";
+    const vx = player.facing > 0 ? player.x + 12 : player.x + 3;
+    ctx.fillRect(vx, player.y + 8, 13, 9);
+
+    ctx.fillStyle = player.dashTimer > 0 ? "#ff3864" : "#2de2e6";
+    ctx.fillRect(vx + (player.facing > 0 ? 4 : 2), player.y + 10, 7, 5);
+
+    // Exhaust fin
+    ctx.fillStyle = "#ff3864";
+    const fx = player.facing > 0 ? player.x - 5 : player.x + player.w;
+    ctx.fillRect(fx, player.y + 16, 5, 10);
+
+    ctx.restore();
+  }
+
+  function drawTachometer() {
+    const cx = 88;
+    const cy = H - 72;
+    const r = 56;
+    const startA = Math.PI * 0.78;
+    const endA = Math.PI * 2.22;
+    const frac = Math.max(0, Math.min(1, rpm / 9000));
+    const needleA = startA + (endA - startA) * frac;
+
+    ctx.save();
+    // Dial backing
+    ctx.fillStyle = "rgba(12, 18, 28, 0.86)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(229, 185, 96, 0.55)";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Colored arcs
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#2de2e6";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 6, startA, startA + (endA - startA) * 0.62);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#e5b960";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 6, startA + (endA - startA) * 0.62, startA + (endA - startA) * 0.82);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#ff3864";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 6, startA + (endA - startA) * 0.82, endA);
+    ctx.stroke();
+
+    // Ticks
+    ctx.strokeStyle = "rgba(238, 242, 247, 0.7)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= 9; i++) {
+      const a = startA + (endA - startA) * (i / 9);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (r - 15), cy + Math.sin(a) * (r - 15));
+      ctx.lineTo(cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8));
+      ctx.stroke();
+    }
+
+    // Needle
+    ctx.strokeStyle = frac > 0.82 ? "#ff3864" : "#eef2f7";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(needleA) * (r - 12), cy + Math.sin(needleA) * (r - 12));
+    ctx.stroke();
+
+    ctx.fillStyle = "#e5b960";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Readout
+    ctx.fillStyle = "#eef2f7";
+    ctx.font = "700 11px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(rpm)} RPM`, cx, cy + 28);
+    ctx.fillStyle = player.dashCooldown <= 0 ? "#2de2e6" : "#8ea0b8";
+    ctx.font = "700 9px sans-serif";
+    ctx.fillText(player.dashCooldown <= 0 ? "BOOST READY" : "CHARGING", cx, cy + 41);
+    ctx.restore();
+  }
+
+  function render() {
+    drawBackground();
+    if (!level) return;
+
+    ctx.save();
+    const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    ctx.translate(-Math.round(cam.x) + sx, -Math.round(cam.y) + sy);
+
+    for (const p of level.platforms) drawPlatform(p, false);
+    for (const m of level.moving) drawPlatform(m, true);
+
+    for (const sp of level.springs) {
+      const lift = sp.bounce * 8;
+      ctx.fillStyle = "#e5b960";
+      ctx.fillRect(sp.x, sp.y - lift, sp.w, sp.h + lift);
+      ctx.fillStyle = "#ff3864";
+      ctx.fillRect(sp.x + 4, sp.y - lift, sp.w - 8, 5);
+    }
+
+    for (const cp of level.checkpoints) {
+      ctx.fillStyle = "#3a4c66";
+      ctx.fillRect(cp.x - 3, cp.y, 6, 50);
+      ctx.fillStyle = cp.active ? "#2de2e6" : "#8ea0b8";
+      ctx.beginPath();
+      ctx.moveTo(cp.x + 3, cp.y + 4);
+      ctx.lineTo(cp.x + 26, cp.y + 13);
+      ctx.lineTo(cp.x + 3, cp.y + 22);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    for (const c of level.cells) {
+      if (c.taken) continue;
+      const bob = Math.sin(worldTime * 4 + c.x * 0.02) * 4;
+      ctx.save();
+      ctx.translate(c.x, c.y + bob);
+      ctx.fillStyle = "#e5b960";
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#2de2e6";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const sp of level.spikes) drawSpikes(sp);
+    for (const saw of level.saws) drawSaw(saw);
+
+    drawGoal(level.goal);
+    drawPlayer();
+
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    drawTachometer();
+
+    // Stage banner in bottom-right
+    ctx.fillStyle = "rgba(142, 160, 184, 0.78)";
+    ctx.font = "700 11px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(level.name, W - 18, H - 18);
+  }
+
+  // --- Loop ---
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Initialize first frame behind the title overlay
+  loadStage(0);
+  requestAnimationFrame(loop);
+})();
