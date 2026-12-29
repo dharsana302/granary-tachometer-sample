@@ -788,53 +788,244 @@
     ctx.restore();
   }
 
+  // Ambient golden grain dust motes
+  const DUST_MOTES = Array.from({ length: 55 }, (_, i) => ({
+    x: (i * 197.3) % 1024,
+    y: (i * 131.7) % 576,
+    r: 1 + (i % 3) * 0.7,
+    speed: 8 + (i % 5) * 4,
+    drift: (i % 2 === 0 ? 1 : -1) * (4 + (i % 4) * 2),
+    phase: i * 1.13,
+  }));
+
   function drawBackground() {
+    // Warm dusty industrial interior gradient (high clerestory dusk -> deep silo pit)
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "#0b121c");
-    grad.addColorStop(0.55, "#111b29");
-    grad.addColorStop(1, "#0a0f16");
+    grad.addColorStop(0, "#1c222b");
+    grad.addColorStop(0.32, "#25262a");
+    grad.addColorStop(0.7, "#1a1c21");
+    grad.addColorStop(1, "#101216");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle grid
-    ctx.strokeStyle = "rgba(45, 226, 230, 0.045)";
-    ctx.lineWidth = 1;
-    const gx = -(cam.x * 0.3) % 48;
-    const gy = -(cam.y * 0.3) % 48;
-    ctx.beginPath();
-    for (let x = gx; x < W; x += 48) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-    }
-    for (let y = gy; y < H; y += 48) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-    }
-    ctx.stroke();
+    // Distant clerestory skylight windows & warm diagonal sunbeams
+    const skyOffset = -(cam.x * 0.08) % 340;
+    for (let x = skyOffset - 120; x < W + 220; x += 340) {
+      // Skylight slit
+      ctx.fillStyle = "rgba(245, 206, 126, 0.22)";
+      ctx.fillRect(x, 0, 120, 22);
+      ctx.fillStyle = "rgba(255, 224, 150, 0.35)";
+      ctx.fillRect(x + 8, 4, 104, 14);
+      // Window mullions
+      ctx.fillStyle = "#1c222b";
+      ctx.fillRect(x + 38, 0, 5, 22);
+      ctx.fillRect(x + 76, 0, 5, 22);
 
-    // Parallax gears
+      // Diagonal sunbeam shaft
+      const beam = ctx.createLinearGradient(x + 60, 0, x + 230, H);
+      beam.addColorStop(0, "rgba(245, 206, 126, 0.13)");
+      beam.addColorStop(0.65, "rgba(229, 185, 96, 0.045)");
+      beam.addColorStop(1, "rgba(229, 185, 96, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(x + 4, 22);
+      ctx.lineTo(x + 118, 22);
+      ctx.lineTo(x + 310, H);
+      ctx.lineTo(x + 115, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Far parallax: towering cylindrical concrete grain silos
+    const farSiloX = -(cam.x * 0.14) % 180;
+    for (let x = farSiloX - 180; x < W + 180; x += 180) {
+      const siloGrad = ctx.createLinearGradient(x, 0, x + 150, 0);
+      siloGrad.addColorStop(0, "#171a20");
+      siloGrad.addColorStop(0.3, "#2b2f36");
+      siloGrad.addColorStop(0.65, "#23262c");
+      siloGrad.addColorStop(1, "#14161b");
+      ctx.fillStyle = siloGrad;
+      ctx.fillRect(x, 42, 150, H - 42);
+
+      // Concrete slip-form horizontal seams & steel tension hoops
+      ctx.fillStyle = "rgba(10, 12, 16, 0.35)";
+      for (let y = 90; y < H; y += 64) {
+        ctx.fillRect(x, y, 150, 3);
+      }
+      ctx.fillStyle = "rgba(229, 185, 96, 0.08)";
+      for (let y = 89; y < H; y += 64) {
+        ctx.fillRect(x, y, 150, 1);
+      }
+    }
+
+    // Mid-far parallax: stepped/terraced interior silo galleries & hopper cones
+    const tierShift = cam.x * 0.22;
+    const tiers = [
+      { y: 150, h: 12, col: "#2a2e34", lampStep: 280 },
+      { y: 295, h: 14, col: "#23272d", lampStep: 240 },
+      { y: 440, h: 16, col: "#1d2026", lampStep: 220 },
+    ];
+    for (const t of tiers) {
+      // Terrace deck slab
+      ctx.fillStyle = t.col;
+      ctx.fillRect(0, t.y, W, t.h);
+      // Handrail line
+      ctx.strokeStyle = "rgba(142, 160, 184, 0.16)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, t.y - 14);
+      ctx.lineTo(W, t.y - 14);
+      ctx.stroke();
+
+      // Handrail posts
+      const postX = -(tierShift % 44);
+      for (let x = postX; x < W; x += 44) {
+        ctx.fillStyle = "rgba(142, 160, 184, 0.14)";
+        ctx.fillRect(x, t.y - 14, 2, 14);
+      }
+
+      // Warm amber industrial work lamps under each terrace
+      const lxStart = -(tierShift % t.lampStep);
+      for (let x = lxStart; x < W + t.lampStep; x += t.lampStep) {
+        const glow = ctx.createRadialGradient(x, t.y + t.h + 4, 2, x, t.y + t.h + 4, 58);
+        glow.addColorStop(0, "rgba(245, 198, 102, 0.32)");
+        glow.addColorStop(1, "rgba(245, 198, 102, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, t.y + t.h + 4, 58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f2c86b";
+        ctx.fillRect(x - 4, t.y + t.h, 8, 4);
+      }
+    }
+
+    // Mid parallax: riveted steel X-braced elevator columns & grain chutes
+    const colStart = -(cam.x * 0.34) % 420;
+    for (let x = colStart - 100; x < W + 200; x += 420) {
+      // Steel truss column
+      ctx.fillStyle = "rgba(18, 22, 29, 0.65)";
+      ctx.fillRect(x, 0, 10, H);
+      ctx.fillRect(x + 34, 0, 10, H);
+      ctx.strokeStyle = "rgba(26, 32, 42, 0.55)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let y = 0; y < H; y += 64) {
+        ctx.moveTo(x + 5, y);
+        ctx.lineTo(x + 39, y + 64);
+        ctx.moveTo(x + 39, y);
+        ctx.lineTo(x + 5, y + 64);
+      }
+      ctx.stroke();
+
+      // Diagonal pouring grain chute between upper and mid terrace
+      ctx.save();
+      ctx.strokeStyle = "rgba(58, 52, 44, 0.65)";
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(x + 44, 160);
+      ctx.lineTo(x + 210, 295);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(229, 185, 96, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 44, 152);
+      ctx.lineTo(x + 210, 287);
+      ctx.stroke();
+      ctx.restore();
+
+      // Falling golden grain stream from chute spout
+      const spoutX = x + 212;
+      ctx.fillStyle = "rgba(229, 185, 96, 0.28)";
+      ctx.fillRect(spoutX - 2, 295, 4, H - 295);
+      const grainOffset = (worldTime * 110) % 26;
+      ctx.fillStyle = "rgba(247, 214, 128, 0.5)";
+      for (let gy = 295 + grainOffset; gy < H; gy += 26) {
+        ctx.fillRect(spoutX - 3, gy, 6, 8);
+      }
+    }
+
+    // Overhead animated conveyor belt carrying golden grain
+    const beltY = 74;
+    ctx.fillStyle = "#161a21";
+    ctx.fillRect(0, beltY, W, 10);
+    ctx.strokeStyle = "rgba(229, 185, 96, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, beltY + 10);
+    ctx.lineTo(W, beltY + 10);
+    ctx.stroke();
+    const beltScroll = (worldTime * 75 - cam.x * 0.28) % 36;
+    ctx.fillStyle = "rgba(229, 185, 96, 0.55)";
+    for (let x = beltScroll - 36; x < W + 36; x += 36) {
+      ctx.beginPath();
+      ctx.ellipse(x, beltY - 1, 10, 4, 0, Math.PI, 0);
+      ctx.fill();
+    }
+
+    // Distant slow-turning tachometer/elevator drive gears
     ctx.save();
-    ctx.globalAlpha = 0.12;
-    drawGear(220 - (cam.x * 0.1) % 600, 170, 95, 14, worldTime * 0.25, "#e5b960");
-    drawGear(780 - (cam.x * 0.14) % 700, 420, 130, 18, -worldTime * 0.18, "#2de2e6");
-    drawGear(1140 - (cam.x * 0.08) % 900, 210, 72, 10, worldTime * 0.35, "#94a9c9");
+    ctx.globalAlpha = 0.09;
+    drawGear(240 - (cam.x * 0.1) % 600, 210, 95, 14, worldTime * 0.22, "#e5b960");
+    drawGear(800 - (cam.x * 0.14) % 700, 420, 126, 18, -worldTime * 0.16, "#b89b6a");
     ctx.restore();
+
+    // Floating golden grain dust motes
+    for (const m of DUST_MOTES) {
+      const mx = (m.x + worldTime * m.drift - cam.x * 0.18 + 2048) % W;
+      const my = (m.y + worldTime * m.speed) % H;
+      const alpha = 0.16 + 0.14 * Math.sin(worldTime * 2 + m.phase);
+      ctx.fillStyle = `rgba(245, 206, 126, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function drawPlatform(p, isMoving = false) {
-    ctx.fillStyle = isMoving ? "#24364d" : "#1b2738";
+    // Base concrete/steel terrace slab
+    ctx.fillStyle = isMoving ? "#26384d" : "#2b2f36";
     ctx.fillRect(p.x, p.y, p.w, p.h);
 
-    // Top brass/cyan rim
+    // Subtle concrete vertical panel seams on thicker terraces
+    if (!isMoving && p.h >= 40) {
+      ctx.fillStyle = "rgba(12, 15, 20, 0.3)";
+      for (let sx = p.x + 64; sx < p.x + p.w - 16; sx += 64) {
+        ctx.fillRect(sx, p.y + 8, 2, p.h - 12);
+      }
+      // Subtle grain mound/dust highlight on top edge
+      ctx.fillStyle = "rgba(229, 185, 96, 0.16)";
+      ctx.fillRect(p.x + 4, p.y + 5, p.w - 8, 3);
+    }
+
+    // Top deck rail (brass steel for terraces, cyan gantry rail for moving cars)
     ctx.fillStyle = isMoving ? "#2de2e6" : "#e5b960";
     ctx.fillRect(p.x, p.y, p.w, 5);
 
-    // Border & rivets
-    ctx.strokeStyle = isMoving ? "rgba(45,226,230,0.45)" : "rgba(229,185,96,0.28)";
+    // Moving gantry hazard stripes along the side face
+    if (isMoving) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.x, p.y + 5, p.w, p.h - 5);
+      ctx.clip();
+      ctx.fillStyle = "rgba(229, 185, 96, 0.25)";
+      for (let sx = p.x - 16; sx < p.x + p.w + 16; sx += 18) {
+        ctx.beginPath();
+        ctx.moveTo(sx, p.y + p.h);
+        ctx.lineTo(sx + 8, p.y + p.h);
+        ctx.lineTo(sx + 18, p.y + 5);
+        ctx.lineTo(sx + 10, p.y + 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Steel border & rivets
+    ctx.strokeStyle = isMoving ? "rgba(45,226,230,0.5)" : "rgba(229,185,96,0.3)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
 
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillStyle = "rgba(255,245,215,0.22)";
     for (let rx = p.x + 14; rx < p.x + p.w - 8; rx += 36) {
       ctx.beginPath();
       ctx.arc(rx, p.y + 14, 2, 0, Math.PI * 2);
