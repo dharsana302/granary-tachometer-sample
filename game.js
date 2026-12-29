@@ -799,11 +799,9 @@
       player.runCycle += dt * (Math.abs(player.vx) / 28);
     }
 
-    // Camera follow
-    const targetCamX = Math.max(0, Math.min(level.width - W, player.x + player.w / 2 - W * 0.38));
-    const targetCamY = Math.max(0, Math.min(level.height - H, player.y + player.h / 2 - H * 0.56));
-    cam.x += (targetCamX - cam.x) * Math.min(1, dt * 7);
-    cam.y += (targetCamY - cam.y) * Math.min(1, dt * 6);
+    // Single-screen camera: keep camera anchored (full level is fit in render())
+    cam.x = 0;
+    cam.y = 0;
 
     updateHud();
   }
@@ -1305,7 +1303,12 @@
     ctx.save();
     const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
     const sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
-    ctx.translate(-Math.round(cam.x) + sx, -Math.round(cam.y) + sy);
+    // Single-screen camera: fit the entire level inside the canvas
+    const viewScale = Math.min(W / level.width, H / level.height);
+    const offsetX = Math.round((W - level.width * viewScale) / 2);
+    const offsetY = Math.round((H - level.height * viewScale) / 2);
+    ctx.translate(offsetX + sx, offsetY + sy);
+    ctx.scale(viewScale, viewScale);
 
     for (const p of level.platforms) drawPlatform(p, false);
     for (const m of level.moving) drawPlatform(m, true);
