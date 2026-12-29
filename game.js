@@ -130,7 +130,7 @@
         { x: 860, y: 226, w: 164, h: 30 },
       ],
       moving: [
-        { x: 670, y: 310, w: 104, h: 22, axis: "x", range: 52, speed: 1.4, phase: 0 },
+        { x: 670, y: 310, w: 96, h: 22, axis: "x", range: 64, speed: 2.0, phase: 0 },
       ],
       springs: [
         { x: 800, y: 444, w: 46, h: 16, power: -720 },
@@ -138,8 +138,9 @@
       spikes: [],
       saws: [],
       augers: [
-        { x: 455, y: 356, w: 44, h: 34, baseX: 455, range: 64, speed: 1.8 },
-        { x: 710, y: 426, w: 44, h: 34, baseX: 710, range: 58, speed: 2.2 },
+        { x: 455, y: 356, w: 44, h: 34, baseX: 455, range: 76, speed: 2.3 },
+        { x: 710, y: 426, w: 44, h: 34, baseX: 710, range: 68, speed: 2.7 },
+        { x: 880, y: 192, w: 44, h: 34, baseX: 890, range: 36, speed: 2.1 },
       ],
       checkpoints: [
         { x: 365, y: 340, active: false },
@@ -481,7 +482,7 @@
     spawnPoint = { ...level.spawn };
     collected = 0;
     stageTime = 0;
-    moveBudgetMax = Math.round((level.width || 2400) * 1.9);
+    moveBudgetMax = level.moveBudget || Math.round((level.width || 2400) * 1.35);
     moveBudget = moveBudgetMax;
     particles.length = 0;
     respawnPlayer();
