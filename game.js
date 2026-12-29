@@ -1583,6 +1583,15 @@
           ctx.stroke();
         }
         ctx.restore();
+
+        // Real-time RPM badge mounted on each flywheel
+        const rpmText = `${Math.round(ch.rpm)} RPM`;
+        ctx.font = "700 10px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        const rw = ctx.measureText(rpmText).width + 10;
+        pxRect(fx - rw / 2, fy + fr + 6, rw, 14, "rgba(12, 18, 28, 0.92)");
+        ctx.fillStyle = ch.synced ? "#2de2e6" : "#f7dc94";
+        ctx.fillText(rpmText, fx, fy + fr + 17);
       }
     }
 
@@ -1725,14 +1734,14 @@
         ctx.arc(cx, cy, 3, 0, Math.PI * 2);
         ctx.fill();
 
-        // Labels & adjustable speed readout
+        // Labels & real-time RPM + adjustable speed readout
         ctx.textAlign = "center";
         ctx.font = "700 9px ui-monospace, monospace";
+        ctx.fillStyle = ch.synced ? "#2de2e6" : "#f7dc94";
+        ctx.fillText(`${Math.round(ch.rpm)} RPM`, cx, cy + 14);
         ctx.fillStyle = "#eef2f7";
-        ctx.fillText(`C${i + 1} ${(ch.speedMult ?? 1).toFixed(1)}x`, cx, cy + 16);
-        ctx.fillStyle = "#8ea0b8";
-        ctx.font = "700 8px sans-serif";
-        ctx.fillText(`[${i + 1}] / CLICK`, cx, cy + 27);
+        ctx.font = "700 8px ui-monospace, monospace";
+        ctx.fillText(`C${i + 1} ${(ch.speedMult ?? 1).toFixed(1)}x [${i + 1}]`, cx, cy + 25);
         ctx.restore();
       });
     }
