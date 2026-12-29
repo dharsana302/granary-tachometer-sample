@@ -1,6 +1,7 @@
 (() => {
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
 
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
@@ -798,6 +799,105 @@
     phase: i * 1.13,
   }));
 
+  // --- Pixel-Art Environment Helpers (2px crisp pixel grid) ---
+  function pxRect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, Math.round(w / 2) * 2, Math.round(h / 2) * 2);
+  }
+
+  function drawPixelSilo(x, y, w, h) {
+    // Stepped 5-band cylindrical pixel shading
+    const bands = [
+      { f: 0.0, sw: 0.14, c: "#181c22" },
+      { f: 0.14, sw: 0.16, c: "#262c35" },
+      { f: 0.3, sw: 0.22, c: "#343b46" },
+      { f: 0.52, sw: 0.24, c: "#282e37" },
+      { f: 0.76, sw: 0.24, c: "#14181e" },
+    ];
+    for (const b of bands) {
+      pxRect(x + w * b.f, y, w * b.sw + 2, h, b.c);
+    }
+
+    // Dithered concrete edge transitions
+    ctx.fillStyle = "#2f3640";
+    for (let dy = y + 6; dy < y + h - 8; dy += 8) {
+      pxRect(x + w * 0.28, dy, 4, 4, "#343b46");
+      pxRect(x + w * 0.5, dy + 4, 4, 4, "#282e37");
+    }
+
+    // Horizontal steel tension hoops + rivets
+    for (let hy = y + 48; hy < y + h; hy += 58) {
+      pxRect(x - 2, hy, w + 4, 6, "#14171c");
+      pxRect(x - 2, hy, w + 4, 2, "#6c5d42");
+      for (let rx = x + 10; rx < x + w - 8; rx += 22) {
+        pxRect(rx, hy + 2, 2, 2, "#c8a45c");
+      }
+    }
+
+    // Silo top cap lip
+    pxRect(x - 4, y - 4, w + 8, 8, "#3e4652");
+    pxRect(x - 4, y - 4, w + 8, 2, "#7f8d9f");
+    pxRect(x - 4, y + 4, w + 8, 2, "#0f1217");
+
+    // Inspection hatch door
+    const hx = x + w * 0.36;
+    const hy = y + 180;
+    pxRect(hx, hy, 26, 40, "#12161b");
+    pxRect(hx + 2, hy + 2, 22, 36, "#2c3440");
+    pxRect(hx + 18, hy + 18, 4, 4, "#e5b960");
+  }
+
+  function drawPixelPipeH(x, y, w, color = "#5b4e3e", hi = "#8b775c", lo = "#2b251e") {
+    pxRect(x, y, w, 14, color);
+    pxRect(x, y + 2, w, 2, hi);
+    pxRect(x, y + 10, w, 4, lo);
+    for (let fx = x + 64; fx < x + w - 12; fx += 96) {
+      pxRect(fx, y - 4, 8, 22, lo);
+      pxRect(fx + 2, y - 2, 4, 18, hi);
+      // Valve wheel every second flange
+      if ((Math.floor(fx / 96) & 1) === 0) {
+        pxRect(fx + 2, y - 14, 4, 10, "#6d7888");
+        pxRect(fx - 6, y - 18, 20, 4, "#c9384f");
+        pxRect(fx - 4, y - 20, 16, 2, "#ff5c77");
+      }
+    }
+  }
+
+  function drawPixelPipeV(x, y, h, color = "#495464", hi = "#718096", lo = "#222933") {
+    pxRect(x, y, 12, h, color);
+    pxRect(x + 2, y, 2, h, hi);
+    pxRect(x + 8, y, 4, h, lo);
+    for (let fy = y + 72; fy < y + h - 16; fy += 108) {
+      pxRect(x - 4, fy, 20, 6, lo);
+      pxRect(x - 2, fy + 2, 16, 2, hi);
+    }
+  }
+
+  function drawPixelMachinery(x, y) {
+    // Riveted motor / separator housing
+    pxRect(x, y, 88, 66, "#14181f");
+    pxRect(x + 2, y + 2, 84, 62, "#2f3845");
+    pxRect(x + 2, y + 2, 84, 4, "#58667a");
+    // Vent louvers
+    for (let ly = y + 14; ly < y + 48; ly += 8) {
+      pxRect(x + 12, ly, 26, 4, "#181d25");
+      pxRect(x + 12, ly, 26, 2, "#465264");
+    }
+    // Pressure gauge with ticking needle
+    pxRect(x + 52, y + 12, 24, 24, "#14181f");
+    pxRect(x + 54, y + 14, 20, 20, "#d8cfbc");
+    const tick = Math.floor(worldTime * 3) % 3;
+    const nx = x + 64 + (tick - 1) * 4;
+    pxRect(x + 62, y + 24, 4, 4, "#14181f");
+    pxRect(nx, y + 18, 2, 6, "#d9304f");
+    // Status lamp
+    const on = Math.floor(worldTime * 2) % 2 === 0;
+    pxRect(x + 54, y + 44, 8, 8, "#14181f");
+    pxRect(x + 56, y + 46, 4, 4, on ? "#e5b960" : "#5a4926");
+    pxRect(x + 66, y + 44, 8, 8, "#14181f");
+    pxRect(x + 68, y + 46, 4, 4, "#2de2e6");
+  }
+
   function drawBackground() {
     // Warm dusty industrial interior gradient (high clerestory dusk -> deep silo pit)
     const grad = ctx.createLinearGradient(0, 0, 0, H);
@@ -811,20 +911,14 @@
     // Distant clerestory skylight windows & warm diagonal sunbeams
     const skyOffset = -(cam.x * 0.08) % 340;
     for (let x = skyOffset - 120; x < W + 220; x += 340) {
-      // Skylight slit
-      ctx.fillStyle = "rgba(245, 206, 126, 0.22)";
-      ctx.fillRect(x, 0, 120, 22);
-      ctx.fillStyle = "rgba(255, 224, 150, 0.35)";
-      ctx.fillRect(x + 8, 4, 104, 14);
-      // Window mullions
-      ctx.fillStyle = "#1c222b";
-      ctx.fillRect(x + 38, 0, 5, 22);
-      ctx.fillRect(x + 76, 0, 5, 22);
+      pxRect(x, 0, 120, 22, "rgba(245, 206, 126, 0.22)");
+      pxRect(x + 8, 4, 104, 14, "rgba(255, 224, 150, 0.35)");
+      pxRect(x + 38, 0, 6, 22, "#1c222b");
+      pxRect(x + 76, 0, 6, 22, "#1c222b");
 
-      // Diagonal sunbeam shaft
       const beam = ctx.createLinearGradient(x + 60, 0, x + 230, H);
-      beam.addColorStop(0, "rgba(245, 206, 126, 0.13)");
-      beam.addColorStop(0.65, "rgba(229, 185, 96, 0.045)");
+      beam.addColorStop(0, "rgba(245, 206, 126, 0.12)");
+      beam.addColorStop(0.65, "rgba(229, 185, 96, 0.04)");
       beam.addColorStop(1, "rgba(229, 185, 96, 0)");
       ctx.fillStyle = beam;
       ctx.beginPath();
@@ -836,77 +930,65 @@
       ctx.fill();
     }
 
-    // Far parallax: towering cylindrical concrete grain silos
+    // Far parallax: pixel-art cylindrical concrete grain silos
     const farSiloX = -(cam.x * 0.14) % 180;
     for (let x = farSiloX - 180; x < W + 180; x += 180) {
-      const siloGrad = ctx.createLinearGradient(x, 0, x + 150, 0);
-      siloGrad.addColorStop(0, "#171a20");
-      siloGrad.addColorStop(0.3, "#2b2f36");
-      siloGrad.addColorStop(0.65, "#23262c");
-      siloGrad.addColorStop(1, "#14161b");
-      ctx.fillStyle = siloGrad;
-      ctx.fillRect(x, 42, 150, H - 42);
-
-      // Concrete slip-form horizontal seams & steel tension hoops
-      ctx.fillStyle = "rgba(10, 12, 16, 0.35)";
-      for (let y = 90; y < H; y += 64) {
-        ctx.fillRect(x, y, 150, 3);
-      }
-      ctx.fillStyle = "rgba(229, 185, 96, 0.08)";
-      for (let y = 89; y < H; y += 64) {
-        ctx.fillRect(x, y, 150, 1);
-      }
+      drawPixelSilo(x, 48, 148, H - 48);
     }
 
-    // Mid-far parallax: stepped/terraced interior silo galleries & hopper cones
+    // Horizontal overhead & mid-level industrial pipe runs
+    drawPixelPipeH(-((cam.x * 0.18) % 96), 108, W + 120);
+    drawPixelPipeH(-((cam.x * 0.24) % 96), 372, W + 120, "#3b4754", "#607285", "#1c2229");
+
+    // Mid-far parallax: stepped/terraced interior silo galleries & machinery
     const tierShift = cam.x * 0.22;
     const tiers = [
-      { y: 150, h: 12, col: "#2a2e34", lampStep: 280 },
-      { y: 295, h: 14, col: "#23272d", lampStep: 240 },
-      { y: 440, h: 16, col: "#1d2026", lampStep: 220 },
+      { y: 164, h: 12, col: "#2a2e34", lampStep: 280 },
+      { y: 304, h: 14, col: "#23272d", lampStep: 240 },
+      { y: 448, h: 16, col: "#1d2026", lampStep: 220 },
     ];
-    for (const t of tiers) {
-      // Terrace deck slab
-      ctx.fillStyle = t.col;
-      ctx.fillRect(0, t.y, W, t.h);
-      // Handrail line
-      ctx.strokeStyle = "rgba(142, 160, 184, 0.16)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, t.y - 14);
-      ctx.lineTo(W, t.y - 14);
-      ctx.stroke();
-
-      // Handrail posts
+    for (let ti = 0; ti < tiers.length; ti++) {
+      const t = tiers[ti];
+      pxRect(0, t.y, W, t.h, t.col);
+      pxRect(0, t.y, W, 2, "#596475");
+      // Handrail line & posts
+      pxRect(0, t.y - 14, W, 2, "rgba(142, 160, 184, 0.22)");
       const postX = -(tierShift % 44);
       for (let x = postX; x < W; x += 44) {
-        ctx.fillStyle = "rgba(142, 160, 184, 0.14)";
-        ctx.fillRect(x, t.y - 14, 2, 14);
+        pxRect(x, t.y - 14, 2, 14, "rgba(142, 160, 184, 0.18)");
+      }
+
+      // Pixel machinery units resting on middle & lower terraces
+      if (ti >= 1) {
+        const mStart = -(tierShift % 360) + (ti * 140);
+        for (let x = mStart - 120; x < W + 120; x += 360) {
+          drawPixelMachinery(x, t.y - 66);
+        }
       }
 
       // Warm amber industrial work lamps under each terrace
       const lxStart = -(tierShift % t.lampStep);
       for (let x = lxStart; x < W + t.lampStep; x += t.lampStep) {
-        const glow = ctx.createRadialGradient(x, t.y + t.h + 4, 2, x, t.y + t.h + 4, 58);
-        glow.addColorStop(0, "rgba(245, 198, 102, 0.32)");
+        const glow = ctx.createRadialGradient(x, t.y + t.h + 4, 2, x, t.y + t.h + 4, 52);
+        glow.addColorStop(0, "rgba(245, 198, 102, 0.28)");
         glow.addColorStop(1, "rgba(245, 198, 102, 0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(x, t.y + t.h + 4, 58, 0, Math.PI * 2);
+        ctx.arc(x, t.y + t.h + 4, 52, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#f2c86b";
-        ctx.fillRect(x - 4, t.y + t.h, 8, 4);
+        pxRect(x - 4, t.y + t.h, 8, 4, "#f2c86b");
       }
     }
 
-    // Mid parallax: riveted steel X-braced elevator columns & grain chutes
+    // Mid parallax: riveted steel X-braced elevator columns, vertical pipes & grain chutes
     const colStart = -(cam.x * 0.34) % 420;
     for (let x = colStart - 100; x < W + 200; x += 420) {
+      drawPixelPipeV(x - 22, 0, H);
+
       // Steel truss column
-      ctx.fillStyle = "rgba(18, 22, 29, 0.65)";
-      ctx.fillRect(x, 0, 10, H);
-      ctx.fillRect(x + 34, 0, 10, H);
-      ctx.strokeStyle = "rgba(26, 32, 42, 0.55)";
+      pxRect(x, 0, 10, H, "rgba(18, 22, 29, 0.72)");
+      pxRect(x + 34, 0, 10, H, "rgba(18, 22, 29, 0.72)");
+      ctx.strokeStyle = "rgba(38, 46, 58, 0.65)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       for (let y = 0; y < H; y += 64) {
@@ -919,117 +1001,79 @@
 
       // Diagonal pouring grain chute between upper and mid terrace
       ctx.save();
-      ctx.strokeStyle = "rgba(58, 52, 44, 0.65)";
+      ctx.strokeStyle = "rgba(62, 54, 44, 0.72)";
       ctx.lineWidth = 18;
       ctx.beginPath();
-      ctx.moveTo(x + 44, 160);
-      ctx.lineTo(x + 210, 295);
+      ctx.moveTo(x + 44, 168);
+      ctx.lineTo(x + 210, 304);
       ctx.stroke();
-      ctx.strokeStyle = "rgba(229, 185, 96, 0.22)";
+      ctx.strokeStyle = "rgba(229, 185, 96, 0.25)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x + 44, 152);
-      ctx.lineTo(x + 210, 287);
+      ctx.moveTo(x + 44, 160);
+      ctx.lineTo(x + 210, 296);
       ctx.stroke();
       ctx.restore();
 
-      // Falling golden grain stream from chute spout
+      // Falling pixel grain stream from chute spout
       const spoutX = x + 212;
-      ctx.fillStyle = "rgba(229, 185, 96, 0.28)";
-      ctx.fillRect(spoutX - 2, 295, 4, H - 295);
-      const grainOffset = (worldTime * 110) % 26;
-      ctx.fillStyle = "rgba(247, 214, 128, 0.5)";
-      for (let gy = 295 + grainOffset; gy < H; gy += 26) {
-        ctx.fillRect(spoutX - 3, gy, 6, 8);
+      pxRect(spoutX - 2, 304, 4, H - 304, "rgba(229, 185, 96, 0.26)");
+      const grainOffset = Math.floor((worldTime * 110) % 24);
+      for (let gy = 304 + grainOffset; gy < H; gy += 24) {
+        pxRect(spoutX - 4, gy, 8, 6, "rgba(247, 214, 128, 0.52)");
       }
     }
 
-    // Overhead animated conveyor belt carrying golden grain
-    const beltY = 74;
-    ctx.fillStyle = "#161a21";
-    ctx.fillRect(0, beltY, W, 10);
-    ctx.strokeStyle = "rgba(229, 185, 96, 0.35)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(0, beltY + 10);
-    ctx.lineTo(W, beltY + 10);
-    ctx.stroke();
+    // Overhead animated pixel conveyor belt carrying golden grain
+    const beltY = 66;
+    pxRect(0, beltY, W, 10, "#14181f");
+    pxRect(0, beltY + 8, W, 2, "#8b775c");
     const beltScroll = (worldTime * 75 - cam.x * 0.28) % 36;
-    ctx.fillStyle = "rgba(229, 185, 96, 0.55)";
     for (let x = beltScroll - 36; x < W + 36; x += 36) {
-      ctx.beginPath();
-      ctx.ellipse(x, beltY - 1, 10, 4, 0, Math.PI, 0);
-      ctx.fill();
+      pxRect(x, beltY - 4, 16, 4, "#c99b44");
+      pxRect(x + 4, beltY - 6, 8, 2, "#f0cf7b");
     }
 
-    // Distant slow-turning tachometer/elevator drive gears
-    ctx.save();
-    ctx.globalAlpha = 0.09;
-    drawGear(240 - (cam.x * 0.1) % 600, 210, 95, 14, worldTime * 0.22, "#e5b960");
-    drawGear(800 - (cam.x * 0.14) % 700, 420, 126, 18, -worldTime * 0.16, "#b89b6a");
-    ctx.restore();
-
-    // Floating golden grain dust motes
+    // Floating pixel grain dust motes
     for (const m of DUST_MOTES) {
       const mx = (m.x + worldTime * m.drift - cam.x * 0.18 + 2048) % W;
       const my = (m.y + worldTime * m.speed) % H;
-      const alpha = 0.16 + 0.14 * Math.sin(worldTime * 2 + m.phase);
-      ctx.fillStyle = `rgba(245, 206, 126, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
-      ctx.fill();
+      const alpha = 0.18 + 0.14 * Math.sin(worldTime * 2 + m.phase);
+      pxRect(mx, my, 2, 2, `rgba(245, 206, 126, ${alpha.toFixed(3)})`);
     }
   }
 
   function drawPlatform(p, isMoving = false) {
-    // Base concrete/steel terrace slab
-    ctx.fillStyle = isMoving ? "#26384d" : "#2b2f36";
-    ctx.fillRect(p.x, p.y, p.w, p.h);
+    // Crisp pixel-art metal platform slab
+    pxRect(p.x, p.y, p.w, p.h, isMoving ? "#1f3245" : "#252b35");
 
-    // Subtle concrete vertical panel seams on thicker terraces
-    if (!isMoving && p.h >= 40) {
-      ctx.fillStyle = "rgba(12, 15, 20, 0.3)";
-      for (let sx = p.x + 64; sx < p.x + p.w - 16; sx += 64) {
-        ctx.fillRect(sx, p.y + 8, 2, p.h - 12);
+    // Recessed metal grating / concrete panel texture
+    if (p.h >= 24) {
+      for (let sx = p.x + 12; sx < p.x + p.w - 12; sx += 24) {
+        pxRect(sx, p.y + 10, 12, p.h - 16, isMoving ? "#162433" : "#1c2028");
+        pxRect(sx, p.y + 10, 12, 2, isMoving ? "#314e6b" : "#3a4250");
       }
-      // Subtle grain mound/dust highlight on top edge
-      ctx.fillStyle = "rgba(229, 185, 96, 0.16)";
-      ctx.fillRect(p.x + 4, p.y + 5, p.w - 8, 3);
     }
 
-    // Top deck rail (brass steel for terraces, cyan gantry rail for moving cars)
-    ctx.fillStyle = isMoving ? "#2de2e6" : "#e5b960";
-    ctx.fillRect(p.x, p.y, p.w, 5);
+    // Pixel top deck lip (brass steel for static, cyan gantry rail for moving)
+    pxRect(p.x, p.y, p.w, 6, isMoving ? "#2de2e6" : "#e5b960");
+    pxRect(p.x, p.y, p.w, 2, isMoving ? "#8ef7f9" : "#f7dc94");
+    pxRect(p.x, p.y + 6, p.w, 2, "#14181f");
 
-    // Moving gantry hazard stripes along the side face
+    // Moving gantry hazard chevrons
     if (isMoving) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(p.x, p.y + 5, p.w, p.h - 5);
-      ctx.clip();
-      ctx.fillStyle = "rgba(229, 185, 96, 0.25)";
-      for (let sx = p.x - 16; sx < p.x + p.w + 16; sx += 18) {
-        ctx.beginPath();
-        ctx.moveTo(sx, p.y + p.h);
-        ctx.lineTo(sx + 8, p.y + p.h);
-        ctx.lineTo(sx + 18, p.y + 5);
-        ctx.lineTo(sx + 10, p.y + 5);
-        ctx.closePath();
-        ctx.fill();
+      for (let sx = p.x + 6; sx < p.x + p.w - 10; sx += 16) {
+        pxRect(sx, p.y + p.h - 8, 8, 4, "#e5b960");
       }
-      ctx.restore();
     }
 
-    // Steel border & rivets
-    ctx.strokeStyle = isMoving ? "rgba(45,226,230,0.5)" : "rgba(229,185,96,0.3)";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
-
-    ctx.fillStyle = "rgba(255,245,215,0.22)";
-    for (let rx = p.x + 14; rx < p.x + p.w - 8; rx += 36) {
-      ctx.beginPath();
-      ctx.arc(rx, p.y + 14, 2, 0, Math.PI * 2);
-      ctx.fill();
+    // Corner pixel bolts & bottom shadow edge
+    pxRect(p.x, p.y + p.h - 2, p.w, 2, "#0d1015");
+    pxRect(p.x + 4, p.y + 10, 4, 4, "#8a98ab");
+    pxRect(p.x + p.w - 8, p.y + 10, 4, 4, "#8a98ab");
+    if (p.h >= 36) {
+      pxRect(p.x + 4, p.y + p.h - 10, 4, 4, "#8a98ab");
+      pxRect(p.x + p.w - 8, p.y + p.h - 10, 4, 4, "#8a98ab");
     }
   }
 
