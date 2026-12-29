@@ -62,6 +62,10 @@
       playTone(523, 523, 0.1, "triangle", 0.07);
       setTimeout(() => playTone(659, 659, 0.12, "triangle", 0.07), 70);
     },
+    machine: () => {
+      playTone(180, 120, 0.08, "square", 0.07);
+      setTimeout(() => playTone(300, 680, 0.22, "sawtooth", 0.06), 60);
+    },
     clear: () => {
       [523, 659, 784, 1046].forEach((f, i) =>
         setTimeout(() => playTone(f, f, 0.16, "triangle", 0.08), i * 80)
@@ -290,6 +294,7 @@
     if (!keys.has(e.code)) {
       if (jumpKeys.has(e.code)) player.jumpBuffer = 0.13;
       if (dashKeys.has(e.code) && mode === "playing") tryDash();
+      if (e.code === "KeyE" && mode === "playing") tryInteract();
       if (e.code === "KeyR" && mode === "playing") restartStage();
       if (e.code === "KeyM") toggleMute();
       if (e.code === "Enter" && mode !== "playing") startOrContinue();
@@ -348,6 +353,19 @@
       saws: src.saws.map((s) => ({ ...s, baseX: s.x, baseY: s.y, angle: 0 })),
       checkpoints: src.checkpoints.map((c) => ({ ...c, active: false })),
       cells: src.cells.map((c) => ({ ...c, taken: false })),
+      machines: (src.machines || src.platforms
+        .filter((p) => p.w >= 180)
+        .slice(0, 3)
+        .map((p, i) => ({
+          x: p.x + Math.min(p.w - 60, i === 0 ? 180 : Math.floor(p.w * 0.5)),
+          y: p.y - 46,
+          w: 36,
+          h: 46,
+          kind: i % 2 === 0 ? "valve" : "lever",
+          label: i % 2 === 0 ? "GRAIN VALVE" : "TURBO LEVER",
+          active: false,
+          spin: 0,
+        }))),
     };
   }
 
@@ -440,6 +458,34 @@
     const dx = cx - nx;
     const dy = cy - ny;
     return dx * dx + dy * dy < r * r;
+  }
+
+  function tryInteract() {
+    if (!level || !level.machines) return;
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+    for (const m of level.machines) {
+      const mx = m.x + m.w / 2;
+      const my = m.y + m.h / 2;
+      if (Math.hypot(px - mx, py - my) < 58) {
+        m.active = !m.active;
+        m.spin = 1;
+        shake = 6;
+        rpmTarget = Math.min(9000, rpmTarget + 2200);
+        player.dashCooldown = 0; // Operating machinery instantly recharges boost
+        sfx.machine();
+        spawnParticles(
+          mx,
+          my - 8,
+          16,
+          m.active ? "#2de2e6" : "#e5b960",
+          210,
+          0.45,
+          3.5
+        );
+        return;
+      }
+    }
   }
 
   function tryDash() {
@@ -1282,6 +1328,49 @@
       ctx.lineTo(cp.x + 3, cp.y + 22);
       ctx.closePath();
       ctx.fill();
+    }
+
+    // Interactive grain-elevator machinery (valves & turbo levers)
+    if (level.machines) {
+      const pCx = player.x + player.w / 2;
+      const pCy = player.y + player.h / 2;
+      for (const m of level.machines) {
+        const mx = m.x + m.w / 2;
+        const my = m.y + m.h / 2;
+        const near = Math.hypot(pCx - mx, pCy - my) < 58;
+
+        // Pedestal housing
+        pxRect(m.x + 4, m.y + 16, 28, 30, "#14181f");
+        pxRect(m.x + 6, m.y + 18, 24, 26, "#2f3845");
+        pxRect(m.x + 6, m.y + 18, 24, 2, "#607285");
+        // Status lamp
+        pxRect(m.x + 14, m.y + 24, 8, 8, "#14181f");
+        pxRect(m.x + 16, m.y + 26, 4, 4, m.active ? "#2de2e6" : "#ff3864");
+
+        if (m.kind === "valve") {
+          // Spinning pixel valve wheel
+          pxRect(m.x + 16, m.y + 2, 4, 16, "#718096");
+          const wheelColor = m.active ? "#2de2e6" : "#d9304f";
+          pxRect(m.x + 6, m.y + 4, 24, 4, wheelColor);
+          pxRect(m.x + 10, m.y + 2, 16, 2, m.active ? "#9cf8fa" : "#ff6b85");
+        } else {
+          // Turbo lever arm
+          const lean = m.active ? 8 : -8;
+          pxRect(m.x + 16 + Math.min(0, lean), m.y + 2, 4, 16, "#8a98ab");
+          pxRect(m.x + 12 + lean, m.y - 2, 12, 6, m.active ? "#2de2e6" : "#e5b960");
+        }
+
+        // Interaction prompt when player is nearby
+        if (near) {
+          const text = `[E] ${m.label}`;
+          ctx.font = "700 10px ui-monospace, monospace";
+          ctx.textAlign = "center";
+          const tw = ctx.measureText(text).width + 12;
+          pxRect(mx - tw / 2, m.y - 26, tw, 16, "rgba(12, 18, 28, 0.9)");
+          ctx.fillStyle = m.active ? "#2de2e6" : "#e5b960";
+          ctx.fillText(text, mx, m.y - 14);
+        }
+      }
     }
 
     for (const c of level.cells) {
