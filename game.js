@@ -10,6 +10,8 @@
   const btnMute = document.getElementById("btn-mute");
   const btnRestart = document.getElementById("btn-restart");
   const hudStage = document.getElementById("hud-stage");
+  const hudChutes = document.getElementById("hud-chutes");
+  const hudRpm = document.getElementById("hud-rpm");
   const hudCells = document.getElementById("hud-cells");
   const hudMove = document.getElementById("hud-move");
   const hudTime = document.getElementById("hud-time");
@@ -536,6 +538,15 @@
 
   function updateHud() {
     hudStage.textContent = `${stageIndex + 1}/${LEVELS.length}`;
+    if (hudChutes && level && level.chutes) {
+      const synced = level.chutes.filter((c) => c.synced).length;
+      hudChutes.textContent = `${synced}/${level.chutes.length}`;
+      hudChutes.style.color = synced === level.chutes.length ? "#2de2e6" : "#e5b960";
+    }
+    if (hudRpm) {
+      hudRpm.textContent = `${Math.round(rpm)}`;
+      hudRpm.style.color = rpm > 7200 ? "#ff3864" : rpm > 5600 ? "#e5b960" : "#2de2e6";
+    }
     hudCells.textContent = `${collected}/${level ? level.cells.length : 0}`;
     if (hudMove) {
       const pct = Math.max(0, Math.round((moveBudget / Math.max(1, moveBudgetMax)) * 100));
