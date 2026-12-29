@@ -108,13 +108,13 @@
       ],
       chutes: [
         { x: 300, topY: 0, bottomY: 460, rpm: 1400, speedIndex: 1, speedMult: 1.0, targetRpm: 4500, synced: false, grainPhase: 0 },
-        { x: 640, topY: 0, bottomY: 460, rpm: 1400, speedIndex: 1, speedMult: 1.0, targetRpm: 4500, synced: false, grainPhase: 14 },
+        { x: 640, topY: 0, bottomY: 460, rpm: 1400, speedIndex: 2, speedMult: 1.5, targetRpm: 6750, synced: false, grainPhase: 14 },
       ],
       signs: [
-        { x: 140, y: 320, text: "A/D: MOVE  ·  SPACE: JUMP" },
-        { x: 310, y: 180, text: "STAND OR [E]: SYNC CHUTE" },
-        { x: 520, y: 270, text: "[1]/[2] OR SCROLL: SPEED" },
-        { x: 810, y: 245, text: "SYNC ALL TO UNLOCK GATE" },
+        { x: 140, y: 320, text: "1. MOVE & JUMP (A/D + SPACE)" },
+        { x: 300, y: 175, text: "2. SYNC C1 TO 4500 RPM" },
+        { x: 520, y: 265, text: "3. SET C2 SPEED [2] / SCROLL" },
+        { x: 810, y: 240, text: "4. SYNC BOTH -> UNLOCK GATE" },
       ],
     },
     {
