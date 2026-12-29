@@ -69,6 +69,11 @@
       playTone(180, 120, 0.08, "square", 0.07);
       setTimeout(() => playTone(300, 680, 0.22, "sawtooth", 0.06), 60);
     },
+    align: () => {
+      [587, 784, 1175].forEach((f, i) =>
+        setTimeout(() => playTone(f, f * 1.02, 0.14, "sine", 0.09), i * 55)
+      );
+    },
     clear: () => {
       [523, 659, 784, 1046].forEach((f, i) =>
         setTimeout(() => playTone(f, f, 0.16, "triangle", 0.08), i * 80)
@@ -537,13 +542,24 @@
     });
   });
 
+  const popups = [];
+
   function refundMovementForMatch(ch) {
     if (ch.refunded) return;
     ch.refunded = true;
     const refund = Math.round(moveBudgetMax * 0.25);
     moveBudget = Math.min(moveBudgetMax, moveBudget + refund);
-    sfx.checkpoint();
-    spawnParticles(ch.x, ch.bottomY - 56, 14, "#2de2e6", 190, 0.5, 3.5);
+    ch.flash = 1;
+    sfx.align();
+    spawnParticles(ch.x, ch.bottomY - 56, 20, "#2de2e6", 240, 0.55, 4);
+    popups.push({
+      x: ch.x,
+      y: ch.bottomY - 72,
+      text: "ALIGNED! +25% MOVE",
+      color: "#2de2e6",
+      life: 1.25,
+      maxLife: 1.25,
+    });
   }
 
   function tryInteract() {
@@ -910,6 +926,7 @@
           }
         }
         ch.wheelAngle = (ch.wheelAngle || 0) + dt * ((ch.rpm / 1200) * (ch.speedMult ?? 1));
+        if (ch.flash > 0) ch.flash = Math.max(0, ch.flash - dt * 1.6);
       }
       // Mechanical shaft torque coupling between adjacent flywheels
       for (let i = 0; i < level.chutes.length - 1; i++) {
@@ -1677,6 +1694,16 @@
         ctx.restore();
 
         // Real-time RPM badge mounted on each flywheel
+        if (ch.flash > 0) {
+          ctx.save();
+          ctx.globalAlpha = ch.flash;
+          ctx.strokeStyle = "#2de2e6";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(fx, fy, fr + (1 - ch.flash) * 44, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         const rpmText = `${Math.round(ch.rpm)} RPM`;
         ctx.font = "700 10px ui-monospace, monospace";
         ctx.textAlign = "center";
@@ -1777,6 +1804,26 @@
       ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
     ctx.globalAlpha = 1;
+
+    // Floating alignment popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.life -= 0.016;
+      pop.y -= 0.45;
+      if (pop.life <= 0) {
+        popups.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.font = "800 13px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#0b1018";
+      ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
     ctx.restore();
 
     drawTachometer();
