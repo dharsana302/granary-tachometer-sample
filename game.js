@@ -295,9 +295,9 @@
       if (jumpKeys.has(e.code)) player.jumpBuffer = 0.13;
       if (dashKeys.has(e.code) && mode === "playing") tryDash();
       if (e.code === "KeyE" && mode === "playing") tryInteract();
-      if (e.code === "Digit1" && mode === "playing") cycleChuteSpeed(0);
-      if (e.code === "Digit2" && mode === "playing") cycleChuteSpeed(1);
-      if (e.code === "Digit3" && mode === "playing") cycleChuteSpeed(2);
+      if (e.code === "Digit1" && mode === "playing") adjustChuteSpeed(0, e.shiftKey ? -1 : 1);
+      if (e.code === "Digit2" && mode === "playing") adjustChuteSpeed(1, e.shiftKey ? -1 : 1);
+      if (e.code === "Digit3" && mode === "playing") adjustChuteSpeed(2, e.shiftKey ? -1 : 1);
       if (e.code === "KeyR" && mode === "playing") restartStage();
       if (e.code === "KeyM") toggleMute();
       if (e.code === "Enter" && mode !== "playing") startOrContinue();
@@ -479,16 +479,38 @@
 
   const SPEED_STEPS = [0.5, 1.0, 1.5, 2.0];
 
-  function cycleChuteSpeed(index) {
+  function adjustChuteSpeed(index, delta = 1) {
     if (!level || !level.chutes || !level.chutes[index]) return;
     const ch = level.chutes[index];
-    ch.speedIndex = ((ch.speedIndex ?? 1) + 1) % SPEED_STEPS.length;
+    const len = SPEED_STEPS.length;
+    ch.speedIndex = ((ch.speedIndex ?? 1) + delta + len) % len;
     ch.speedMult = SPEED_STEPS[ch.speedIndex];
     ch.targetRpm = Math.round(4500 * ch.speedMult);
     if (ch.rpm > ch.targetRpm) ch.rpm = ch.targetRpm;
     ch.synced = ch.rpm >= ch.targetRpm;
     playTone(300 + ch.speedIndex * 110, 420 + ch.speedIndex * 120, 0.08, "triangle", 0.06);
   }
+
+  function cycleChuteSpeed(index) {
+    adjustChuteSpeed(index, 1);
+  }
+
+  canvas.addEventListener("wheel", (e) => {
+    if (mode !== "playing" || !level || !level.chutes) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * W;
+    const my = ((e.clientY - rect.top) / rect.height) * H;
+    for (let i = 0; i < level.chutes.length; i++) {
+      const cx = 192 + i * 94;
+      const cy = H - 56;
+      if (Math.hypot(mx - cx, my - cy) <= 38) {
+        e.preventDefault();
+        ensureAudio();
+        adjustChuteSpeed(i, e.deltaY < 0 ? 1 : -1);
+        return;
+      }
+    }
+  }, { passive: false });
 
   canvas.addEventListener("click", (e) => {
     if (mode !== "playing" || !level || !level.chutes) return;
