@@ -11,7 +11,10 @@
   const btnRestart = document.getElementById("btn-restart");
   const hudStage = document.getElementById("hud-stage");
   const hudCells = document.getElementById("hud-cells");
+  const hudMove = document.getElementById("hud-move");
   const hudTime = document.getElementById("hud-time");
+  let moveBudgetMax = 4500;
+  let moveBudget = 4500;
 
   const W = canvas.width;
   const H = canvas.height;
@@ -392,6 +395,8 @@
     spawnPoint = { ...level.spawn };
     collected = 0;
     stageTime = 0;
+    moveBudgetMax = Math.round((level.width || 2400) * 1.9);
+    moveBudget = moveBudgetMax;
     particles.length = 0;
     respawnPlayer();
     updateHud();
@@ -445,6 +450,11 @@
   function updateHud() {
     hudStage.textContent = `${stageIndex + 1}/${LEVELS.length}`;
     hudCells.textContent = `${collected}/${level ? level.cells.length : 0}`;
+    if (hudMove) {
+      const pct = Math.max(0, Math.round((moveBudget / Math.max(1, moveBudgetMax)) * 100));
+      hudMove.textContent = `${pct}%`;
+      hudMove.style.color = pct <= 20 ? "#ff3864" : pct <= 45 ? "#e5b960" : "#eef2f7";
+    }
     hudTime.textContent = (mode === "playing" ? stageTime : totalTime).toFixed(1).padStart(4, "0");
   }
 
@@ -955,6 +965,21 @@
 
     if (Math.abs(player.vx) > 20 && player.grounded) {
       player.runCycle += dt * (Math.abs(player.vx) / 28);
+    }
+
+    // Drain limited movement budget based on horizontal travel
+    if (mode === "playing" && Math.abs(player.vx) > 15) {
+      moveBudget = Math.max(0, moveBudget - Math.abs(player.vx) * dt);
+      if (moveBudget <= 0) {
+        mode = "cleared";
+        stageIndex = Math.max(0, stageIndex - 1); // Next click retries same stage
+        sfx.hurt();
+        showOverlay(
+          "MOVEMENT DEPLETED",
+          `You ran out of movement budget on ${level.name}. Optimize your route and try again.`,
+          "RETRY STAGE"
+        );
+      }
     }
 
     // Single-screen camera: keep camera anchored (full level is fit in render())
