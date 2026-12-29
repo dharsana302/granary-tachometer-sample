@@ -366,6 +366,18 @@
           active: false,
           spin: 0,
         }))),
+      chutes: (src.chutes || src.platforms
+        .filter((p) => p.w >= 180)
+        .slice(0, 3)
+        .map((p, i) => ({
+          x: p.x + Math.floor(p.w * (i === 0 ? 0.62 : 0.32)),
+          topY: 0,
+          bottomY: p.y,
+          rpm: 1400,
+          targetRpm: 7200,
+          synced: false,
+          grainPhase: i * 11,
+        }))),
     };
   }
 
@@ -461,9 +473,30 @@
   }
 
   function tryInteract() {
-    if (!level || !level.machines) return;
+    if (!level) return;
     const px = player.x + player.w / 2;
     const py = player.y + player.h / 2;
+
+    // 1. Silo-chute tachometer mechanisms (latch & sync)
+    if (level.chutes) {
+      for (const ch of level.chutes) {
+        if (Math.abs(px - ch.x) < 46 && py >= ch.topY && py <= ch.bottomY + 12) {
+          if (!ch.synced) {
+            ch.synced = true;
+            ch.rpm = ch.targetRpm;
+            shake = 7;
+            rpmTarget = Math.min(9000, rpmTarget + 2600);
+            player.dashCooldown = 0;
+            sfx.machine();
+            spawnParticles(ch.x, ch.bottomY - 24, 22, "#2de2e6", 240, 0.55, 4);
+            return;
+          }
+        }
+      }
+    }
+
+    // 2. Floor valves & turbo levers
+    if (!level.machines) return;
     for (const m of level.machines) {
       const mx = m.x + m.w / 2;
       const my = m.y + m.h / 2;
@@ -760,8 +793,37 @@
       hurtPlayer();
     }
 
-    // Goal
-    if (rectsOverlap(player, level.goal)) {
+    // Silo-chute tachometer update (stream charges chute & player RPM)
+    let chutesSynced = 0;
+    const totalChutes = level.chutes ? level.chutes.length : 0;
+    if (level.chutes) {
+      const px = player.x + player.w / 2;
+      const py = player.y + player.h / 2;
+      for (const ch of level.chutes) {
+        ch.grainPhase += dt * (ch.synced ? 260 : 120);
+        const inStream = Math.abs(px - ch.x) < 26 && py >= ch.topY && py <= ch.bottomY;
+        if (!ch.synced) {
+          if (inStream) {
+            ch.rpm = Math.min(ch.targetRpm, ch.rpm + dt * 4200);
+            rpmTarget = Math.min(9000, rpmTarget + dt * 1600);
+            if (ch.rpm >= ch.targetRpm) {
+              ch.synced = true;
+              shake = 6;
+              player.dashCooldown = 0;
+              sfx.machine();
+              spawnParticles(ch.x, ch.bottomY - 20, 20, "#2de2e6", 220, 0.5, 4);
+            }
+          } else {
+            ch.rpm = Math.max(1400, ch.rpm - dt * 650);
+          }
+        }
+        if (ch.synced) chutesSynced++;
+      }
+    }
+
+    // Goal (unlocked once all silo-chute tachometers are synced)
+    const gateUnlocked = totalChutes === 0 || chutesSynced >= totalChutes;
+    if (gateUnlocked && rectsOverlap(player, level.goal)) {
       sfx.clear();
       spawnParticles(
         level.goal.x + level.goal.w / 2,
@@ -1395,7 +1457,88 @@
     for (const sp of level.spikes) drawSpikes(sp);
     for (const saw of level.saws) drawSaw(saw);
 
+    // Silo-chute tachometer mechanisms (main gameplay mechanic)
+    if (level.chutes) {
+      const pCx = player.x + player.w / 2;
+      const pCy = player.y + player.h / 2;
+      for (const ch of level.chutes) {
+        const frac = Math.max(0, Math.min(1, ch.rpm / ch.targetRpm));
+        const near = Math.abs(pCx - ch.x) < 46 && pCy >= ch.topY && pCy <= ch.bottomY + 12;
+
+        // Overhead silo chute funnel
+        pxRect(ch.x - 22, ch.topY, 44, 24, "#252b35");
+        pxRect(ch.x - 16, ch.topY + 24, 32, 16, "#343d4b");
+        pxRect(ch.x - 10, ch.topY + 40, 20, 12, "#181d24");
+
+        // Falling golden grain stream
+        const streamCol = ch.synced ? "rgba(45, 226, 230, 0.36)" : "rgba(229, 185, 96, 0.34)";
+        pxRect(ch.x - 8, ch.topY + 52, 16, ch.bottomY - ch.topY - 52, streamCol);
+        const offset = Math.floor(ch.grainPhase % 28);
+        const kernelCol = ch.synced ? "#8ef7f9" : "#f7dc94";
+        for (let gy = ch.topY + 52 + offset; gy < ch.bottomY - 6; gy += 28) {
+          pxRect(ch.x - 6, gy, 4, 8, kernelCol);
+          pxRect(ch.x + 2, gy + 10, 4, 8, kernelCol);
+        }
+
+        // Chute-mounted tachometer dial near platform level
+        const dx = ch.x;
+        const dy = ch.bottomY - 38;
+        ctx.save();
+        ctx.fillStyle = "rgba(12, 18, 28, 0.92)";
+        ctx.beginPath();
+        ctx.arc(dx, dy, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = ch.synced ? "#2de2e6" : "#e5b960";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Dial progress arc
+        const sA = Math.PI * 0.78;
+        const eA = sA + Math.PI * 1.44 * frac;
+        ctx.strokeStyle = ch.synced ? "#2de2e6" : frac > 0.75 ? "#ff3864" : "#e5b960";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 12, sA, eA);
+        ctx.stroke();
+
+        // Needle
+        const nA = sA + Math.PI * 1.44 * frac;
+        ctx.strokeStyle = "#eef2f7";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy);
+        ctx.lineTo(dx + Math.cos(nA) * 11, dy + Math.sin(nA) * 11);
+        ctx.stroke();
+        ctx.restore();
+
+        // Prompt if unsynced and nearby
+        if (!ch.synced && near) {
+          const text = "STAND / [E] SYNC CHUTE";
+          ctx.font = "700 10px ui-monospace, monospace";
+          ctx.textAlign = "center";
+          const tw = ctx.measureText(text).width + 12;
+          pxRect(dx - tw / 2, dy - 38, tw, 16, "rgba(12, 18, 28, 0.9)");
+          ctx.fillStyle = "#e5b960";
+          ctx.fillText(text, dx, dy - 26);
+        }
+      }
+    }
+
     drawGoal(level.goal);
+    if (level.chutes) {
+      const syncedCount = level.chutes.filter((c) => c.synced).length;
+      if (syncedCount < level.chutes.length) {
+        const gText = `SYNC CHUTES ${syncedCount}/${level.chutes.length}`;
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        const gx = level.goal.x + level.goal.w / 2;
+        const gy = level.goal.y - 16;
+        const tw = ctx.measureText(gText).width + 14;
+        pxRect(gx - tw / 2, gy - 14, tw, 18, "rgba(12, 18, 28, 0.92)");
+        ctx.fillStyle = "#ff3864";
+        ctx.fillText(gText, gx, gy);
+      }
+    }
     drawPlayer();
 
     for (const p of particles) {
