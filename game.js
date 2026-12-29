@@ -537,6 +537,15 @@
     });
   });
 
+  function refundMovementForMatch(ch) {
+    if (ch.refunded) return;
+    ch.refunded = true;
+    const refund = Math.round(moveBudgetMax * 0.25);
+    moveBudget = Math.min(moveBudgetMax, moveBudget + refund);
+    sfx.checkpoint();
+    spawnParticles(ch.x, ch.bottomY - 56, 14, "#2de2e6", 190, 0.5, 3.5);
+  }
+
   function tryInteract() {
     if (!level) return;
     const px = player.x + player.w / 2;
@@ -547,6 +556,7 @@
       for (const ch of level.chutes) {
         if (Math.abs(px - ch.x) < 46 && py >= ch.topY && py <= ch.bottomY + 12) {
           if (!ch.synced) {
+            const exact = Math.abs(ch.rpm - ch.targetRpm) <= 180;
             ch.synced = true;
             ch.rpm = ch.targetRpm;
             shake = 7;
@@ -554,6 +564,7 @@
             player.dashCooldown = 0;
             sfx.machine();
             spawnParticles(ch.x, ch.bottomY - 24, 22, "#2de2e6", 240, 0.55, 4);
+            if (exact) refundMovementForMatch(ch);
             return;
           }
         }
@@ -873,10 +884,12 @@
             rpmTarget = Math.min(9000, rpmTarget + dt * 1600);
             if (ch.rpm >= ch.targetRpm) {
               ch.synced = true;
+              ch.rpm = ch.targetRpm;
               shake = 6;
               player.dashCooldown = 0;
               sfx.machine();
               spawnParticles(ch.x, ch.bottomY - 20, 20, "#2de2e6", 220, 0.5, 4);
+              refundMovementForMatch(ch);
             }
           } else {
             ch.rpm = Math.max(1400, ch.rpm - dt * 650);
