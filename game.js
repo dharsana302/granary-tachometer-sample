@@ -295,6 +295,9 @@
       if (jumpKeys.has(e.code)) player.jumpBuffer = 0.13;
       if (dashKeys.has(e.code) && mode === "playing") tryDash();
       if (e.code === "KeyE" && mode === "playing") tryInteract();
+      if (e.code === "Digit1" && mode === "playing") cycleChuteSpeed(0);
+      if (e.code === "Digit2" && mode === "playing") cycleChuteSpeed(1);
+      if (e.code === "Digit3" && mode === "playing") cycleChuteSpeed(2);
       if (e.code === "KeyR" && mode === "playing") restartStage();
       if (e.code === "KeyM") toggleMute();
       if (e.code === "Enter" && mode !== "playing") startOrContinue();
@@ -374,7 +377,9 @@
           topY: 0,
           bottomY: p.y,
           rpm: 1400,
-          targetRpm: 7200,
+          speedIndex: 1,
+          speedMult: 1.0,
+          targetRpm: 4500,
           synced: false,
           grainPhase: i * 11,
         }))),
@@ -471,6 +476,34 @@
     const dy = cy - ny;
     return dx * dx + dy * dy < r * r;
   }
+
+  const SPEED_STEPS = [0.5, 1.0, 1.5, 2.0];
+
+  function cycleChuteSpeed(index) {
+    if (!level || !level.chutes || !level.chutes[index]) return;
+    const ch = level.chutes[index];
+    ch.speedIndex = ((ch.speedIndex ?? 1) + 1) % SPEED_STEPS.length;
+    ch.speedMult = SPEED_STEPS[ch.speedIndex];
+    ch.targetRpm = Math.round(4500 * ch.speedMult);
+    if (ch.rpm > ch.targetRpm) ch.rpm = ch.targetRpm;
+    ch.synced = ch.rpm >= ch.targetRpm;
+    playTone(300 + ch.speedIndex * 110, 420 + ch.speedIndex * 120, 0.08, "triangle", 0.06);
+  }
+
+  canvas.addEventListener("click", (e) => {
+    if (mode !== "playing" || !level || !level.chutes) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * W;
+    const my = ((e.clientY - rect.top) / rect.height) * H;
+    level.chutes.forEach((ch, i) => {
+      const cx = 192 + i * 94;
+      const cy = H - 56;
+      if (Math.hypot(mx - cx, my - cy) <= 38) {
+        ensureAudio();
+        cycleChuteSpeed(i);
+      }
+    });
+  });
 
   function tryInteract() {
     if (!level) return;
@@ -1550,6 +1583,63 @@
     ctx.restore();
 
     drawTachometer();
+
+    // Multiple adjustable silo-chute tachometer dials
+    if (level.chutes) {
+      level.chutes.forEach((ch, i) => {
+        const cx = 192 + i * 94;
+        const cy = H - 56;
+        const r = 30;
+        const startA = Math.PI * 0.78;
+        const endA = Math.PI * 2.22;
+        const frac = Math.max(0, Math.min(1, ch.rpm / Math.max(1, ch.targetRpm)));
+        const nA = startA + (endA - startA) * frac;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(12, 18, 28, 0.88)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = ch.synced ? "#2de2e6" : "rgba(229, 185, 96, 0.6)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Dial arc
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(142, 160, 184, 0.25)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 4, startA, endA);
+        ctx.stroke();
+
+        ctx.strokeStyle = ch.synced ? "#2de2e6" : frac > 0.78 ? "#ff3864" : "#e5b960";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 4, startA, nA);
+        ctx.stroke();
+
+        // Needle
+        ctx.strokeStyle = "#eef2f7";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(nA) * (r - 9), cy + Math.sin(nA) * (r - 9));
+        ctx.stroke();
+
+        ctx.fillStyle = ch.synced ? "#2de2e6" : "#e5b960";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Labels & adjustable speed readout
+        ctx.textAlign = "center";
+        ctx.font = "700 9px ui-monospace, monospace";
+        ctx.fillStyle = "#eef2f7";
+        ctx.fillText(`C${i + 1} ${(ch.speedMult ?? 1).toFixed(1)}x`, cx, cy + 16);
+        ctx.fillStyle = "#8ea0b8";
+        ctx.font = "700 8px sans-serif";
+        ctx.fillText(`[${i + 1}] / CLICK`, cx, cy + 27);
+        ctx.restore();
+      });
+    }
 
     // Stage banner in bottom-right
     ctx.fillStyle = "rgba(142, 160, 184, 0.78)";
