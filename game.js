@@ -1072,9 +1072,22 @@
         );
       } else {
         mode = "victory";
+        for (let b = 0; b < 5; b++) {
+          setTimeout(() => {
+            spawnParticles(
+              level.goal.x + (b - 2) * 40,
+              level.goal.y - 20,
+              24,
+              b % 2 === 0 ? "#e5b960" : "#2de2e6",
+              320,
+              0.9,
+              4.5
+            );
+          }, b * 120);
+        }
         showOverlay(
           "REDLINE CONQUERED",
-          `You beat Granary Tachometer in ${totalTime.toFixed(1)}s!`,
+          `All ${LEVELS.length} granary floors synchronized! Total time: ${totalTime.toFixed(1)}s · Final stage cells: ${collected}/${level.cells.length}.`,
           "PLAY AGAIN"
         );
       }
