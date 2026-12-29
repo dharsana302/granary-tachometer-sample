@@ -391,6 +391,15 @@
           synced: false,
           grainPhase: i * 11,
         }))),
+      augers: (src.augers || src.platforms
+        .filter((p) => p.w >= 190)
+        .slice(1, 3)
+        .map((p) => ({
+          x: p.x + Math.floor(p.w * 0.72),
+          y: p.y - 34,
+          w: 44,
+          h: 34,
+        }))),
     };
   }
 
@@ -880,6 +889,13 @@
     }
     for (const saw of level.saws) {
       if (circleRectOverlap(saw.x, saw.y, saw.r * 0.85, player)) hurtPlayer();
+    }
+    if (level.augers) {
+      for (const ag of level.augers) {
+        if (rectsOverlap(player, { x: ag.x + 4, y: ag.y + 4, w: ag.w - 8, h: ag.h - 4 })) {
+          hurtPlayer();
+        }
+      }
     }
     if (player.y > level.height + 60) {
       hurtPlayer();
@@ -1608,6 +1624,31 @@
 
     for (const sp of level.spikes) drawSpikes(sp);
     for (const saw of level.saws) drawSaw(saw);
+
+    // Clogged auger hoppers (dangerous environmental obstacles)
+    if (level.augers) {
+      for (const ag of level.augers) {
+        const jamShake = Math.sin(worldTime * 38 + ag.x) * 1.5;
+        const ax = ag.x + jamShake;
+        // Funnel mouth & base housing
+        pxRect(ax - 2, ag.y, ag.w + 4, 8, "#3a4250");
+        pxRect(ax, ag.y + 8, ag.w, ag.h - 8, "#181d25");
+        pxRect(ax + 4, ag.y + 10, ag.w - 8, ag.h - 14, "#2a201b");
+
+        // Clogged golden grain mound + helical auger screw teeth
+        pxRect(ax + 6, ag.y + 6, ag.w - 12, 6, "#c99b44");
+        const screwShift = Math.floor((worldTime * 18) % 8);
+        for (let sx = ax + 6 + screwShift; sx < ax + ag.w - 8; sx += 8) {
+          pxRect(sx, ag.y + 12, 4, 14, "#a6b2c2");
+          pxRect(sx + 2, ag.y + 14, 2, 10, "#ff3864");
+        }
+
+        // Pulsing red jam warning lamp
+        const warn = Math.floor(worldTime * 8) % 2 === 0;
+        pxRect(ax + ag.w / 2 - 4, ag.y - 8, 8, 6, "#14181f");
+        pxRect(ax + ag.w / 2 - 2, ag.y - 6, 4, 4, warn ? "#ff3864" : "#6b1b2d");
+      }
+    }
 
     // Coupled flywheels connected by visible mechanical drive shafts
     if (level.chutes && level.chutes.length > 0) {
