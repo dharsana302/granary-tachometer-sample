@@ -118,6 +118,45 @@
       ],
     },
     {
+      name: "TURBO MANIFOLD",
+      width: 1024,
+      height: 576,
+      spawn: { x: 46, y: 400 },
+      goal: { x: 936, y: 130, w: 54, h: 96 },
+      platforms: [
+        { x: 0, y: 460, w: 320, h: 116 },
+        { x: 350, y: 390, w: 260, h: 32 },
+        { x: 650, y: 460, w: 374, h: 116 },
+        { x: 860, y: 226, w: 164, h: 30 },
+      ],
+      moving: [
+        { x: 670, y: 310, w: 104, h: 22, axis: "x", range: 52, speed: 1.4, phase: 0 },
+      ],
+      springs: [
+        { x: 800, y: 444, w: 46, h: 16, power: -720 },
+      ],
+      spikes: [],
+      saws: [],
+      augers: [
+        { x: 455, y: 356, w: 44, h: 34 },
+        { x: 710, y: 426, w: 44, h: 34 },
+      ],
+      checkpoints: [
+        { x: 365, y: 340, active: false },
+      ],
+      cells: [
+        { x: 180, y: 420 },
+        { x: 480, y: 310 },
+        { x: 760, y: 260 },
+        { x: 920, y: 390 },
+      ],
+      chutes: [
+        { x: 220, topY: 0, bottomY: 460, rpm: 1400, speedIndex: 0, speedMult: 0.5, targetRpm: 2250, synced: false, grainPhase: 0 },
+        { x: 540, topY: 0, bottomY: 390, rpm: 1400, speedIndex: 1, speedMult: 1.0, targetRpm: 4500, synced: false, grainPhase: 10 },
+        { x: 890, topY: 0, bottomY: 460, rpm: 1400, speedIndex: 2, speedMult: 1.5, targetRpm: 6750, synced: false, grainPhase: 20 },
+      ],
+    },
+    {
       name: "INTAKE MANIFOLD",
       width: 2450,
       height: 680,
