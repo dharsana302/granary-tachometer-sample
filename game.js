@@ -138,8 +138,8 @@
       spikes: [],
       saws: [],
       augers: [
-        { x: 455, y: 356, w: 44, h: 34 },
-        { x: 710, y: 426, w: 44, h: 34 },
+        { x: 455, y: 356, w: 44, h: 34, baseX: 455, range: 64, speed: 1.8 },
+        { x: 710, y: 426, w: 44, h: 34, baseX: 710, range: 58, speed: 2.2 },
       ],
       checkpoints: [
         { x: 365, y: 340, active: false },
@@ -964,6 +964,9 @@
     }
     if (level.augers) {
       for (const ag of level.augers) {
+        if (ag.range) {
+          ag.x = (ag.baseX ?? ag.x) + Math.sin(worldTime * (ag.speed || 1.6)) * ag.range;
+        }
         if (rectsOverlap(player, { x: ag.x + 4, y: ag.y + 4, w: ag.w - 8, h: ag.h - 4 })) {
           hurtPlayer();
         }
