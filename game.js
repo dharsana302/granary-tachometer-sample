@@ -850,7 +850,20 @@
             ch.rpm = Math.max(1400, ch.rpm - dt * 650);
           }
         }
-        if (ch.synced) chutesSynced++;
+        if (ch.synced) {
+          chutesSynced++;
+          // Over-spinning a synced chute inside its grain stream risks flywheel redline overload
+          if (inStream && (ch.speedMult ?? 1) >= 1.5) {
+            ch.rpm += dt * 1150 * (ch.speedMult ?? 1);
+            if (ch.rpm >= 8200) {
+              ch.rpm = 2000;
+              ch.synced = false;
+              shake = 12;
+              spawnParticles(ch.x, ch.bottomY - 38, 26, "#ff3864", 260, 0.55, 4.5);
+              hurtPlayer();
+            }
+          }
+        }
         ch.wheelAngle = (ch.wheelAngle || 0) + dt * ((ch.rpm / 1200) * (ch.speedMult ?? 1));
       }
       // Mechanical shaft torque coupling between adjacent flywheels
@@ -892,6 +905,24 @@
           "PLAY AGAIN"
         );
       }
+    }
+
+    // Redline limit check on main tachometer (players must never exceed 8500 RPM)
+    const REDLINE_LIMIT = 8500;
+    if (rpm >= REDLINE_LIMIT) {
+      shake = 14;
+      rpm = 2200;
+      rpmTarget = 2200;
+      spawnParticles(
+        player.x + player.w / 2,
+        player.y + player.h / 2,
+        28,
+        "#ff3864",
+        300,
+        0.6,
+        4.5
+      );
+      hurtPlayer();
     }
 
     // RPM meter tracks speed + dash + pickups
@@ -1391,13 +1422,14 @@
     ctx.fill();
 
     // Readout
-    ctx.fillStyle = "#eef2f7";
+    const nearRedline = rpm > 7200;
+    ctx.fillStyle = nearRedline && Math.floor(worldTime * 10) % 2 === 0 ? "#ff3864" : "#eef2f7";
     ctx.font = "700 11px ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.fillText(`${Math.round(rpm)} RPM`, cx, cy + 28);
-    ctx.fillStyle = player.dashCooldown <= 0 ? "#2de2e6" : "#8ea0b8";
+    ctx.fillStyle = nearRedline ? "#ff3864" : player.dashCooldown <= 0 ? "#2de2e6" : "#8ea0b8";
     ctx.font = "700 9px sans-serif";
-    ctx.fillText(player.dashCooldown <= 0 ? "BOOST READY" : "CHARGING", cx, cy + 41);
+    ctx.fillText(nearRedline ? "REDLINE LIMIT!" : player.dashCooldown <= 0 ? "BOOST READY" : "CHARGING", cx, cy + 41);
     ctx.restore();
   }
 
