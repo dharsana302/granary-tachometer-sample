@@ -381,7 +381,11 @@
       if (e.code === "Digit1" && mode === "playing") adjustChuteSpeed(0, e.shiftKey ? -1 : 1);
       if (e.code === "Digit2" && mode === "playing") adjustChuteSpeed(1, e.shiftKey ? -1 : 1);
       if (e.code === "Digit3" && mode === "playing") adjustChuteSpeed(2, e.shiftKey ? -1 : 1);
-      if (e.code === "KeyR" && mode === "playing") restartStage();
+      if (e.code === "KeyR" && mode !== "title") {
+        mode = "playing";
+        hideOverlay();
+        restartStage();
+      }
       if (e.code === "KeyM") toggleMute();
       if (e.code === "Enter" && mode !== "playing") startOrContinue();
     }
@@ -412,7 +416,11 @@
   btnMute.addEventListener("click", toggleMute);
   btnRestart.addEventListener("click", () => {
     ensureAudio();
-    if (mode === "playing") restartStage();
+    if (mode !== "title") {
+      mode = "playing";
+      hideOverlay();
+      restartStage();
+    }
   });
 
   function toggleMute() {
