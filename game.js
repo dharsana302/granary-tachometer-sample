@@ -85,6 +85,39 @@
   // Coordinates are in world pixels (camera scrolls horizontally & slightly vertically)
   const LEVELS = [
     {
+      name: "CALIBRATION BAY (TUTORIAL)",
+      width: 1024,
+      height: 576,
+      spawn: { x: 70, y: 400 },
+      goal: { x: 910, y: 314, w: 54, h: 96 },
+      platforms: [
+        { x: 0, y: 460, w: 1024, h: 116 },
+        { x: 380, y: 380, w: 220, h: 28 },
+        { x: 760, y: 410, w: 264, h: 50 },
+      ],
+      moving: [],
+      springs: [],
+      spikes: [],
+      saws: [],
+      augers: [],
+      checkpoints: [],
+      cells: [
+        { x: 210, y: 420 },
+        { x: 490, y: 340 },
+        { x: 820, y: 370 },
+      ],
+      chutes: [
+        { x: 300, topY: 0, bottomY: 460, rpm: 1400, speedIndex: 1, speedMult: 1.0, targetRpm: 4500, synced: false, grainPhase: 0 },
+        { x: 640, topY: 0, bottomY: 460, rpm: 1400, speedIndex: 1, speedMult: 1.0, targetRpm: 4500, synced: false, grainPhase: 14 },
+      ],
+      signs: [
+        { x: 140, y: 320, text: "A/D: MOVE  ·  SPACE: JUMP" },
+        { x: 310, y: 180, text: "STAND OR [E]: SYNC CHUTE" },
+        { x: 520, y: 270, text: "[1]/[2] OR SCROLL: SPEED" },
+        { x: 810, y: 245, text: "SYNC ALL TO UNLOCK GATE" },
+      ],
+    },
+    {
       name: "INTAKE MANIFOLD",
       width: 2450,
       height: 680,
@@ -1823,6 +1856,18 @@
     }
 
     drawGoal(level.goal);
+
+    // Tutorial signposts (shown on Calibration Bay)
+    if (level.signs) {
+      ctx.font = "700 11px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      for (const sg of level.signs) {
+        const tw = ctx.measureText(sg.text).width + 14;
+        pxRect(sg.x - tw / 2, sg.y - 14, tw, 18, "rgba(12, 18, 28, 0.88)");
+        ctx.fillStyle = "#e5b960";
+        ctx.fillText(sg.text, sg.x, sg.y - 1);
+      }
+    }
     if (level.chutes) {
       const syncedCount = level.chutes.filter((c) => c.synced).length;
       if (syncedCount < level.chutes.length) {
